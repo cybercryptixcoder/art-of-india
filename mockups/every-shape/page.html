@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Every-shape peacock</title>
+<meta name="claude:search" content="A Madhubani-style peacock in which every closed shape is filled with smaller copies of itself: eyes inside the eye, petals inside petals, circles holding the whole bird. Zoom and drag to look closer, and switch between copies in every shape and copies in the feathers only. A fractal design mockup.">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { color-scheme: light; margin: 0; background: #fbf0d9; color: #1b1320; font: 500 15px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 14px; width: max-content; margin: auto; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: calc(100% - 16px); padding: 7px; border-radius: 30px; background: #fbf0d9; box-shadow: 0 0 0 2px #1b1320; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 99px; min-width: 44px; min-height: 44px; padding: 0 14px; cursor: pointer; }
+  button:hover { background: #f0dfbd; }
+  button:focus-visible { outline: 3px solid #f2a81d; }
+  button[aria-pressed="true"] { background: #17386b; color: #fbf0d9; }
+  .sign { font-size: 22px; padding: 0; }
+  @media (max-width: 480px) { button { padding: 0 11px; } }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" role="img" aria-label="A peacock whose every shape is filled with smaller copies of itself. Drag to move, pinch or scroll to zoom."></canvas>
+<div class="bar">
+  <button class="sign" id="out" aria-label="Zoom out">−</button>
+  <button class="sign" id="in" aria-label="Zoom in">+</button>
+  <button id="home">Whole picture</button>
+  <button id="every" aria-pressed="true">Every shape</button>
+  <button id="only" aria-pressed="false">Feathers only</button>
+</div>
+<script id="engine" type="text/plain">/*ENGINE*/</script>
+<script>
+{
+// The page never paints. A background worker paints pictures of the part you are looking at, plus a margin; the page only
+// slides and scales the latest ones. A quick rough picture comes first, then a sharp one.
+const $ = id => document.getElementById(id), view = $('view'), g = view.getContext('2d');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DEEPEST = 1e-9; // narrowest view, in units: about a hundred billion times. A limit of this mockup only.
+let W, H, dpr, every = true;
+const cam = { x: 0, y: 50, w: 100 }; // middle of the view, and its width in units
+// the whole picture, clear of the buttons
+const BAR = 84, homeW = () => Math.max(94, (106 * W) / (H - BAR)), homeY = () => 50 - ((BAR / 2 - 6) * homeW()) / W;
+let shots = [], base = {}, busy = false, fresh = true, moved = 0, glide = null;
+
+const worker = new Worker(URL.createObjectURL(new Blob([$('engine').textContent + `
+  const paint = painter(shapes(), COPIES, PALETTES, INK);
+  onmessage = ({ data: d }) => {
+    const c = new OffscreenCanvas(d.W, d.H), g = c.getContext('2d', { willReadFrequently: true }), t = performance.now();
+    g.fillStyle = '#fbf0d9'; g.fillRect(0, 0, d.W, d.H);
+    const shapes = paint(g, d.W, d.H, d.view, { small: d.small, copiesOn: d.every });
+    const bitmap = c.transferToImageBitmap();
+    postMessage({ ...d, bitmap, shapes, ms: performance.now() - t }, [bitmap]);
+  };`], { type: 'text/javascript' })));
+worker.onmessage = ({ data }) => {
+  busy = false;
+  if (data.every === every || data.home) {
+    if (data.home) base[data.every] = data;
+    else { shots.push(data); while (shots.length > 3) shots.shift().bitmap.close(); }
+  } else data.bitmap.close();
+  window.last = data;
+  fresh = true;
+};
+/** Ask for a picture of a view. margin = how much more than the screen, on each side, as a share of the screen. */
+function ask({ x, y, w }, margin, scale, small, home) {
+  const m = 1 + 2 * margin, ww = w * m, hh = (ww * H) / W;
+  busy = true;
+  worker.postMessage({ view: [x - ww / 2, y - hh / 2, ww], hh, W: Math.round(W * dpr * m * scale), H: Math.round(H * dpr * m * scale), small, every, home, cam: { x, y, w }, sharp: scale === 1 });
+}
+function want() {
+  if (busy) return;
+  if (!base[every]) return ask({ x: 0, y: homeY(), w: homeW() }, 0, 1, 1.6, true);
+  const s = shots[shots.length - 1], same = s && s.every === every && s.cam.x === cam.x && s.cam.y === cam.y && s.cam.w === cam.w;
+  const still = performance.now() - moved > 160 && !glide;
+  if (!same) ask({ ...cam }, still ? 0.12 : 0.3, still ? 1 : 0.5, still ? 1.1 : 2.4);
+  else if (!s.sharp && still) ask({ ...cam }, 0.12, 1, 1.1);
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (glide) {
+    const t = Math.min(1, (now - glide.t) / glide.ms), e = t * t * (3 - 2 * t);
+    const w = glide.from.w * (glide.to.w / glide.from.w) ** e, q = glide.from.w === glide.to.w ? e : (glide.from.w - w) / (glide.from.w - glide.to.w);
+    cam.w = w; cam.x = glide.from.x + (glide.to.x - glide.from.x) * q; cam.y = glide.from.y + (glide.to.y - glide.from.y) * q;
+    moved = now; fresh = true;
+    if (t === 1) { Object.assign(cam, glide.to); glide = null; }
+  }
+  want();
+  if (!fresh) return;
+  fresh = false;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = '#fbf0d9'; g.fillRect(0, 0, view.width, view.height);
+  const k = view.width / cam.w, all = [base[every], ...shots.filter(s => s.every === every)].filter(Boolean);
+  // the widest picture first, sharper and closer ones over it
+  for (const s of all.sort((a, b) => b.view[2] - a.view[2])) {
+    const x = (s.view[0] - cam.x) * k + view.width / 2, y = view.height / 2 - (s.view[1] + s.hh - cam.y) * k, w = s.view[2] * k, h = s.hh * k;
+    if (w < 4e4) g.drawImage(s.bitmap, x, y, w, h);
+    else { // enlarged a lot: hand over only the part that shows
+      const f = s.bitmap.width / w, sx = Math.max(0, -x * f), sy = Math.max(0, -y * f), sw = view.width * f, sh = view.height * f;
+      if (sw > 0.01) g.drawImage(s.bitmap, sx, sy, sw, sh, 0, 0, view.width, view.height);
+    }
+  }
+}
+function touchd() { moved = performance.now(); fresh = true; glide = null; }
+function pan(dx, dy) { cam.x -= (dx * cam.w) / W; cam.y += (dy * cam.w) / W; const r = homeW(); cam.x = clamp(cam.x, -r, r); cam.y = clamp(cam.y, 50 - r, 50 + r); touchd(); }
+function zoom(f, px = W / 2, py = H / 2) {
+  const w = clamp(cam.w / f, DEEPEST, homeW() * 1.4), d = (cam.w - w) / W;
+  cam.x += (px - W / 2) * d; cam.y -= (py - H / 2) * d; cam.w = w; touchd();
+}
+function glideTo(to, ms) { glide = { from: { ...cam }, to, ms, t: performance.now() }; }
+function step(f, px = W / 2, py = H / 2) {
+  const w = clamp(cam.w / f, DEEPEST, homeW() * 1.4), d = (cam.w - w) / W;
+  glideTo({ x: cam.x + (px - W / 2) * d, y: cam.y - (py - H / 2) * d, w }, 480);
+}
+// ---- mouse, trackpad, touch, keys ----
+let wheelT = 0, mouse = false;
+view.addEventListener('wheel', e => {
+  e.preventDefault();
+  const n = performance.now();
+  if (n - wheelT > 220 && !e.ctrlKey) mouse = e.deltaMode === 1 || (e.wheelDeltaY && !e.deltaX && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1);
+  wheelT = n;
+  if (e.ctrlKey || e.metaKey || mouse) zoom(Math.exp(-(e.ctrlKey && Math.abs(e.deltaY) < 50 ? e.deltaY * 0.011 : clamp(e.deltaY * (e.deltaMode === 1 ? 33 : 1), -160, 160) * 0.0025)), e.clientX, e.clientY);
+  else pan(-e.deltaX, -e.deltaY);
+}, { passive: false });
+let gs = 1;
+view.addEventListener('gesturestart', e => { e.preventDefault(); gs = 1; });
+view.addEventListener('gesturechange', e => { e.preventDefault(); zoom(e.scale / gs, e.clientX, e.clientY); gs = e.scale; });
+const down = new Map();
+let tap = null;
+view.addEventListener('pointerdown', e => { view.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY]); });
+view.addEventListener('pointermove', e => {
+  const p = down.get(e.pointerId);
+  if (!p) return;
+  const other = [...down].find(([id]) => id !== e.pointerId)?.[1], x = e.clientX, y = e.clientY;
+  if (other) zoom(Math.hypot(x - other[0], y - other[1]) / (Math.hypot(p[0] - other[0], p[1] - other[1]) || 1), (x + other[0]) / 2, (y + other[1]) / 2);
+  pan((x - p[0]) / down.size, (y - p[1]) / down.size);
+  p[0] = x; p[1] = y;
+});
+const lift = e => {
+  const p = down.get(e.pointerId); down.delete(e.pointerId);
+  if (!p || Math.hypot(e.clientX - p[2], e.clientY - p[3]) > 8) return (tap = null);
+  if (tap && e.timeStamp - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) { step(3, e.clientX, e.clientY); tap = null; }
+  else tap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+};
+view.addEventListener('pointerup', lift);
+view.addEventListener('pointercancel', e => down.delete(e.pointerId));
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const go = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (go) pan(go[0] * 60, go[1] * 60); else if (e.key === '+' || e.key === '=') step(2); else if (e.key === '-') step(0.5); else return;
+  e.preventDefault();
+});
+const start = () => glideTo({ x: 0, y: homeY(), w: homeW() }, Math.min(1600, 400 + 70 * Math.log2(homeW() / cam.w + 1)));
+$('in').onclick = () => step(2);
+$('out').onclick = () => step(0.5);
+$('home').onclick = start;
+const pick = v => () => { every = v; $('every').setAttribute('aria-pressed', v); $('only').setAttribute('aria-pressed', !v); fresh = true; };
+$('every').onclick = pick(true);
+$('only').onclick = pick(false);
+function fit() {
+  W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
+  view.width = Math.round(W * dpr); view.height = Math.round(H * dpr);
+  base = {}; shots = []; fresh = true;
+}
+let resized;
+addEventListener('resize', () => { const whole = cam.w > homeW() * 0.98; view.width = Math.round(innerWidth * dpr); view.height = Math.round(innerHeight * dpr); fresh = true; clearTimeout(resized); resized = setTimeout(() => { fit(); if (whole) whole_(); }, 120); });
+const whole_ = () => Object.assign(cam, { x: 0, y: homeY(), w: homeW() });
+fit(); whole_();
+requestAnimationFrame(frame);
+window.mock = { cam, state: () => ({ busy, shots: shots.map(s => [s.cam.w, s.sharp, s.every]), w: cam.w }) };
+}
+</script>
+</body>
+</html>

@@ -2,7 +2,7 @@
 
 *As of 29 December 2026. Keep this page current: whoever stops working updates it.*
 
-> **Branch `one-line`, 30 December 2026: a change of direction.** The owner judged the version on `main` not to be a real fractal: it fills space with scattered figures, and zooming leads to more scatter. The new idea is one drawing, made with one unbroken line, whose parts are smaller copies of the whole. A first design is in [mockups/one-line](mockups/one-line/README.md) and **waits for the owner's opinion**. Don't build the zoom before that. Everything below describes `main`.
+> **Branch `one-line`, 30 December 2026: a change of direction.** The owner judged the version on `main` not to be a real fractal: it fills space with scattered figures, and zooming leads to more scatter. The new idea is one drawing, made with one unbroken line, whose parts are smaller copies of the whole. The owner approved the look of the first design, [mockups/one-line](mockups/one-line/README.md), and then asked for a second one in which every closed shape repeats, not only the feather: [mockups/every-shape](mockups/every-shape/README.md). **The owner is choosing between the two.** Don't change either, and don't build the endless zoom before that; its plan is at the end of the second README. Everything below describes `main`.
 
 ## Where things stand
 

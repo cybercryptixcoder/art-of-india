@@ -12,7 +12,7 @@ What was tried, what went wrong, and what it taught. Read this before changing t
 | 21 Dec | It crashed into black-and-white flicker during a dive. Fixed. |
 | 21 Dec | **Rebuilt with truly nested worlds.** This is the current version. |
 | 29 Dec 2026 | Moved to this repo. Code split up and explained, tests made portable, one more crash found and fixed. |
-| 30 Dec 2026 | The owner judged it not to be a real fractal. New direction on the branch `one-line`: [a peacock whose feathers are the whole picture](../mockups/one-line/README.md). |
+| 30 Dec 2026 | The owner judged it not to be a real fractal. New direction on the branch `one-line`: [a peacock whose feathers are the whole picture](../mockups/one-line/README.md). Then a second mockup, where [every closed shape repeats](../mockups/every-shape/README.md). |
 
 ## Experiment 1: is it beautiful?
 
