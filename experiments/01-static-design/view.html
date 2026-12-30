@@ -1,0 +1,6 @@
+<!DOCTYPE html><meta charset=utf8><body style="margin:0"><canvas id=c></canvas><script src=kit.js></script><script src=madhubani.js></script><script src=world.js></script><script>
+const q=new URLSearchParams(location.search),n=(k,d)=>q.has(k)?+q.get(k):d,C=document.getElementById('c');C.width=n('w',1600);C.height=n('h',1000);
+const g=C.getContext('2d'),u=n('u',200),x=n('x',0),y=n('y',0);const t0=performance.now();
+g.fillStyle=MB_DAY.ground;g.fillRect(0,0,C.width,C.height);g.scale(u,u);g.translate(-x,-y);
+const ART={id:'mb',figs:MB,themes:[MB_DAY,MB_NIGHT],filler};
+drawPlane(g,ART,n('s',1),0,[x,y,x+C.width/u,y+C.height/u],u);console.log('ms',Math.round(performance.now()-t0));</script>

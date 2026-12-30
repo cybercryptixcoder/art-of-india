@@ -1,0 +1,7 @@
+<!DOCTYPE html><meta charset=utf8><body style="margin:0"><canvas id=c></canvas><script src=kit.js></script><script src=madhubani.js></script><script>
+const q=new URLSearchParams(location.search),N=q.get('n');const ways=(N?MB_NIGHT:MB_DAY).sets;
+const S=+new URLSearchParams(location.search).get('s')||230, C=document.getElementById('c'); const g=C.getContext('2d');
+const L=[['fish',2,1,0,0],['snake',3,1,2,0],['turtle',1,1,5,0],['lotus',1,1,6,0],['bird',1,1,7,0],['elephant',3,2,0,1],['peacock',2,2,3,1],['sun',2,2,5,1],['woman',2,3,0,3],['tree',2,3,2,3],['lotus',2,2,4,3],['turtle',2,2,6,3],['fish',3,2,4,5],['bird',2,2,7,1]];
+C.width=9*S;C.height=7*S;g.fillStyle=N?'#232f70':MB_DAY.ground;g.fillRect(0,0,C.width,C.height);
+L.forEach(([k,w,h,x,y],i)=>{const r=rng(i*77+5),c=ways[i%4];g.save();g.translate(x*S,y*S);g.scale(S,S);const m=MB[k].draw(g,w,h,r,c);fillGaps(g,w,h,m,r,c);g.restore()});
+document.title='ok';</script>
