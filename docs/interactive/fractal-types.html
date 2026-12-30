@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Four ways to build a repeating shape</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Companion to docs/02-fractals-and-tiling.md. Open in any browser. One slider drives all four pictures. -->
+<style>
+:root{--border:#c9c4bb;--text-primary:#1d1b18;--text-secondary:#5d5850;--surface:#faf8f4;--surface-2:#fff}
+@media(prefers-color-scheme:dark){:root{--border:#4a463f;--text-primary:#f3efe7;--text-secondary:#b9b2a6;--surface:#1b1916;--surface-2:#25221e}}
+body{margin:0;background:var(--surface);color:var(--text-primary);font:15px/1.45 system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:20px 16px}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:14px;color:var(--text-secondary)}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px}
+.p{background:var(--surface-2);border:1px solid var(--border);border-radius:12px;padding:12px}
+.p b{display:block}.p span{font-size:14px;color:var(--text-secondary)}
+.p svg{width:100%;display:block;margin-top:8px}
+.s{fill:#378ADD;stroke:var(--surface-2);stroke-width:.8}
+.o{fill:#EF9F27;stroke:var(--surface-2);stroke-width:.8}
+</style></head><body><main>
+<div class="controls">
+<label for="n">Step</label><input id="n" type="range" min="0" max="4" step="1" value="2" style="flex:1;min-width:140px"><span id="v">2</span>
+<label for="k">Shape to decorate</label><select id="k"><option value="heart">Heart</option><option value="star">Star</option><option value="bolt">Bolt</option></select>
+</div>
+<div class="g">
+<div class="p"><b>Replace</b><span>The original line gets bent away</span><svg id="a" viewBox="0 0 300 200" role="img" aria-label="A line replaced by bent segments"></svg></div>
+<div class="p"><b>Decorate</b><span>The original stays, copies are added</span><svg id="b" viewBox="0 0 300 200" role="img" aria-label="A shape with smaller copies around it"></svg></div>
+<div class="p"><b>Inward</b><span>Same outline, smaller and smaller pieces</span><svg id="c" viewBox="0 0 300 200" role="img" aria-label="An L shape split into smaller L shapes"></svg></div>
+<div class="p"><b>Outward</b><span>Same piece size, more and more area</span><svg id="d" viewBox="0 0 300 200" role="img" aria-label="An L shape growing from equal L shapes"></svg></div>
+</div>
+<p style="color:var(--text-secondary)">Orange is the original you started with.</p>
+</main><script>
+const $ = i => document.getElementById(i);
+const SHAPES = {
+  heart: 'M0,.95C-1.5,-.1 -.85,-1.05 0,-.4C.85,-1.05 1.5,-.1 0,.95Z',
+  bolt: 'M.25,-1L-.6,.15L-.05,.15L-.25,1L.6,-.2L.05,-.2Z',
+  star: 'M' + Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 0.42 : 1, t = -Math.PI / 2 + (i * Math.PI) / 5; return (r * Math.cos(t)).toFixed(3) + ',' + (r * Math.sin(t)).toFixed(3); }).join('L') + 'Z',
+};
+// REPLACE. Koch's rule: each line becomes four lines with a bump in the middle. The old line is gone.
+function koch(p, q, n) {
+  if (!n) return [q];
+  const dx = (q[0] - p[0]) / 3, dy = (q[1] - p[1]) / 3, h = Math.sqrt(3) / 2;
+  const a = [p[0] + dx, p[1] + dy], c = [p[0] + 2 * dx, p[1] + 2 * dy], m = [a[0] + dx / 2 + dy * h, a[1] + dy / 2 - dx * h];
+  return [...koch(p, a, n - 1), ...koch(a, m, n - 1), ...koch(m, c, n - 1), ...koch(c, q, n - 1)];
+}
+// DECORATE. Draw the shape, then a copy 0.45 as large on each free side, and so on. Nothing drawn is ever changed.
+function deco(x, y, r, n, from, first) {
+  let out = `<path class="${first ? 'o' : 's'}" style="stroke:none" transform="translate(${x} ${y}) scale(${r})" d="${SHAPES[$('k').value]}"/>`;
+  if (n) [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach((d, i) => {
+    if (from === (i + 2) % 4) return; // that side is where we came from
+    const q = r * 0.45;
+    out += deco(x + d[0] * (r + q), y + d[1] * (r + q), q, n - 1, i, false);
+  });
+  return out;
+}
+// INWARD and OUTWARD use this one rule: an L splits into four half-size Ls. B = size of the box, mx,my = the missing corner.
+function ell(x, y, B, mx, my, n, out) {
+  if (!n) {
+    const h = B / 2, P = [[0, 0], [1, 0], [1, 1], [0, 1]], i = P.findIndex(c => c[0] === mx && c[1] === my), pts = [];
+    P.forEach((c, j) => {
+      if (j !== i) { pts.push([c[0] * B, c[1] * B]); return; }
+      const before = P[(j + 3) % 4], after = P[(j + 1) % 4];
+      pts.push([(c[0] + before[0]) * h, (c[1] + before[1]) * h], [h, h], [(c[0] + after[0]) * h, (c[1] + after[1]) * h]);
+    });
+    out.push(pts.map(p => (x + p[0]).toFixed(2) + ',' + (y + p[1]).toFixed(2)).join(' '));
+    return;
+  }
+  const h = B / 2;
+  ell(x + (1 - mx) * h, y + (1 - my) * h, h, mx, my, n - 1, out);
+  ell(x + B / 4, y + B / 4, h, mx, my, n - 1, out);
+  ell(x + mx * h, y + (1 - my) * h, h, 1 - mx, my, n - 1, out);
+  ell(x + (1 - mx) * h, y + my * h, h, mx, 1 - my, n - 1, out);
+}
+function draw() {
+  const n = +$('n').value;
+  $('v').textContent = n;
+  const pts = [[20, 140], ...koch([20, 140], [280, 140], n)];
+  $('a').innerHTML = `<line x1="20" y1="140" x2="280" y2="140" stroke="#EF9F27" stroke-width="2" stroke-dasharray="5 4"/><polyline fill="none" stroke="#378ADD" stroke-width="2" points="${pts.map(p => p.map(v => v.toFixed(2)).join(',')).join(' ')}"/>`;
+  $('b').innerHTML = deco(150, 100, 36, n, -1, true);
+  const c = [];
+  ell(62, 12, 176, 1, 0, n, c); // the whole stays 176 wide
+  $('c').innerHTML = c.map(p => `<polygon class="${n ? 's' : 'o'}" points="${p}"/>`).join('');
+  const B = 11 * 2 ** n, d = []; // each piece stays 11 wide
+  ell(62, 188 - B, B, 1, 0, n, d);
+  $('d').innerHTML = d.map((p, i) => `<polygon class="${i ? 's' : 'o'}" points="${p}"/>`).join('');
+}
+$('n').addEventListener('input', draw);
+$('k').addEventListener('change', draw);
+draw();
+</script></body></html>

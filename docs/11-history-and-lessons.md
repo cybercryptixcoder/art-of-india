@@ -1,0 +1,92 @@
+# History and lessons
+
+What was tried, what went wrong, and what it taught. Read this before changing the engine: most of the odd-looking code is here for a reason.
+
+## Timeline
+
+| When | What |
+|---|---|
+| 21 Dec 2026 | The question "can anything become a fractal and still be itself?" Then the idea: Indian art forms as endless worlds. Survey of styles, search for earlier work. |
+| 21 Dec | **Experiment 1:** still pictures only, to see whether code could draw Madhubani well enough. It could. |
+| 21 Dec | **Experiment 2:** the first version you could explore. Smooth, but the zoom was faked. |
+| 21 Dec | It crashed into black-and-white flicker during a dive. Fixed. |
+| 21 Dec | **Rebuilt with truly nested worlds.** This is the current version. |
+| 29 Dec 2026 | Moved to this repo. Code split up and explained, tests made portable, one more crash found and fixed. |
+
+## Experiment 1: is it beautiful?
+
+`experiments/01-static-design/`. A handful of figures packed into a plane, drawn once.
+
+- The first pass had problems you could only see by looking: filler clumped together, outlines swelled on large figures, the woman's arm was awkward, the bird and elephant were plain. The second pass fixed them.
+- **The double line is the single most important stroke.** Before it was right, nothing looked like Madhubani.
+- A picture took 13.6 seconds, because every filler circle was tested against real curves. Stamping the shapes on a grid once and reading a distance map brought it to about 1.5 seconds.
+- The inner world was painted over the peacock's neck. Hence `top()`.
+
+**Lesson: settle whether it is beautiful before building anything around it.**
+
+## Experiment 2: the zoom that was faked
+
+`experiments/02-faked-zoom/`. Every depth was its own endless plane, showing through windows in the one above. As you zoomed in, the outer figures were **faded out** and the inner plane was let out beyond its window to fill the screen.
+
+![Faked zoom](images/faked-zoom-before.jpg)
+
+*Before. Read left to right. Between the second and third frames the fish's outline vanishes in the middle of the screen. Between the seventh and eighth the blue scene is replaced by a cream one that was never inside it.*
+
+It ran at about 59 frames a second and passed every technical check. But the project's owner saw through it at once: you zoom into a blue fish and suddenly it isn't blue, and the outline never left the screen, it just vanished. The picture had been swapped.
+
+![Real zoom](images/faked-zoom-after.jpg)
+
+*After. The blue stays. The fish's outline leaves by sliding off the edges, and every frame is the one before it, enlarged.*
+
+Measured by enlarging each frame and comparing it with the next: the old version replaced 32% and 65% of the picture at its two changeovers. The new one: none.
+
+Why it was tempting: with separate planes, all positions are simple and any depth is cheap. True nesting needs the linked-worlds camera, addresses for tiles, dust for bare places, and invented parents when zooming out. That is most of the engine's difficulty, and it is worth it.
+
+**Lessons:**
+- **A zoom may change scale and nothing else.** Now a test.
+- **Don't wave a flaw through as "minor".** The cross-fade had been noticed while building and described too gently. It was the heart of the thing.
+- Tests that check "no blank frame" say nothing about whether the picture is *true*.
+
+### The same mistake, smaller
+
+The first rebuild still cheated in one spot: small windows showed a decorative pattern that later turned into a world. Same trick, smaller. Now a window shows plain body colour until its world is large enough to fade in.
+
+## The black flicker
+
+During a dive, the screen began flashing black and white. It could not be reproduced on the test machine, which has no graphics chip, so **this explanation is a well-supported guess, not a proven cause**:
+
+- Each worker kept around 4,000 small canvases, about 104 MB, and there were up to five workers, plus around 160 MB of tiles on the page. Chrome may keep each canvas on the graphics chip. When that runs out, the browser throws canvases away, and they turn black.
+
+What was done:
+
+- All off-screen painting stays in ordinary memory: that is what `willReadFrequently` is for in `pen()`. **Don't remove it.**
+- Tiles go to the screen through a small, fixed set of reused textures.
+- Hard limits on tiles, sprites and workers.
+- If the graphics chip fails anyway, you see paper, never black, and it recovers.
+
+A second fault *was* confirmed: every resize showed one black frame, since resizing a canvas clears it. It now repaints in the same instant.
+
+## The crash beside a figure (found 29 Dec)
+
+While checking that the tidied-up code painted the same pictures, a tile crashed. If you zoomed about two worlds deep into bare ground **within 0.08 units of a figure's box**, the engine went to paint that figure's inner world even though none of it was in view. The dust check then asked for a canvas of negative size. That threw an error, the workers were switched off, and that part of the picture stayed blurred for good.
+
+It happened in 7 of 8 places tried, and all the earlier tests had missed it, because they always aimed at the middle of something. One line in `paint()` fixes it, and there is now a test that aims at the awkward spots.
+
+**Lesson: test edges, not only centres.**
+
+## Smaller things worth remembering
+
+| What happened | Why | Now |
+|---|---|---|
+| Pinching was five times too weak | A trackpad pinch arrives as a wheel event with ctrl held. It was being mistaken for a mouse wheel. | `motion.js` separates the two. Never let pinches decide "this is a mouse". |
+| The dive drifted into empty colour | It aimed at the nearest window, which was sometimes cut off by the window around it | `pickTarget()` insists on a window that is itself fully in view, and relaxes only if none is found |
+| Workers crashed when sharing designs | Paths can't be sent between threads, and designs had been changed before being passed on | Pass on first, then use |
+| Double-tap was missed on slow devices | It measured when the page got round to it, not when the finger touched | Uses the event's own time, with 450 ms allowed |
+| A fast flick threw you far away | Speed was unlimited | Capped at 1,800 pixels a second |
+| The sun had a small stray line across its ring | Two circles in one path were joined by a stroke | The pen is lifted between them (29 December) |
+| Zooming exactly at a line got stuck | A line has no inside to fall into | `easeOffLines()` nudges you off it |
+| First picture took over 6 seconds on the owner's Mac | Inner worlds were painted before anything was shown | Drafts first. On the slow test machine the whole picture went from 7.2 to 3.1 seconds, while the finest detail went from 8.1 to 12.0. |
+
+## Checked on a real computer
+
+On 21 December the page was opened in Chrome on the owner's Mac: the zoom was true, stepping into a turtle worked, and a dive went 20 worlds in about two and a half minutes without a black frame. That was before the flick limit and the fix of 29 December.
