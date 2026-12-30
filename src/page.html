@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Endless Madhubani</title>
+<meta name="claude:search" content="An endless, explorable picture in the style of Madhubani (Mithila) folk painting from Bihar, India. Drag to wander in any direction and zoom in forever: every fish, elephant, peacock, tree, sun and turtle holds another whole world inside it. Drawn live in code on a full-screen canvas, with an automatic dive and a button for a new world. Like an infinite zoom, a fractal or a generative art map.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light;--ink:#19141f;--paper:#f8ecd2;--red:#b8301c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#f5e4c0;color:var(--ink);font:500 16px/1.35 Mukta,system-ui,sans-serif;overscroll-behavior:none}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block;user-select:none;-webkit-user-select:none}
+#view.held{cursor:grabbing}
+.snap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .7s}
+.dock{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom,0px));display:grid;justify-items:center;gap:22px;padding-inline:16px;pointer-events:none}
+.bar,#hint{pointer-events:auto;background:var(--paper);border:2px solid var(--ink);box-shadow:0 0 0 4px var(--paper),0 0 0 6px var(--ink)}
+.bar{display:flex;align-items:center;border-radius:999px;padding:0 6px}
+#hint{margin:0;padding:8px 18px;border-radius:18px;text-align:center;text-wrap:balance;max-width:480px;transition:opacity .6s;pointer-events:none}
+#hint.gone{opacity:0}
+button{font:600 16px/1 Mukta,system-ui,sans-serif;color:inherit;background:none;border:0;height:48px;min-width:48px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;touch-action:manipulation;white-space:nowrap;-webkit-user-select:none;user-select:none}
+button:hover{color:var(--red)}button:focus-visible{outline:3px solid var(--red);outline-offset:-5px}
+#dive{background:var(--ink);color:var(--paper);height:38px;padding:0 18px 0 13px;margin-inline:4px}#dive:hover{background:var(--red)}#dive span{min-width:2.7em;text-align:left}
+svg{width:22px;height:22px;flex:none;fill:currentColor}.l{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#depth{min-width:8.6em;text-align:center;font-variant-numeric:tabular-nums;padding-inline:4px}
+@media(max-width:480px){#depth{min-width:0;position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);background:var(--paper);border:2px solid var(--ink);border-radius:99px;padding:3px 14px;white-space:nowrap}.dock{gap:66px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="view" role="img" aria-label="An endless painting of fish, elephants, peacocks, trees and suns, each with another painting inside it"></canvas>
+<div class="dock">
+<p id="hint">Drag to wander, pinch to go deeper, or double-click a figure to step inside it.</p>
+<div class="bar">
+<button id="out" aria-label="Zoom out"><svg class="l" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="in" aria-label="Zoom in"><svg class="l" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="dive" aria-pressed="false" title="Fall inward forever"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg><span>Dive</span></button>
+<div id="depth" role="status">Where you began</div>
+<button id="new" title="Paint a different world">New world</button>
+</div></div>
+<script id="engine">
+/*ENGINE*/
+</script>
+<script>
+/*APP*/
+</script>
+</body></html>

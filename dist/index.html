@@ -1,0 +1,3564 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Endless Madhubani</title>
+<meta name="claude:search" content="An endless, explorable picture in the style of Madhubani (Mithila) folk painting from Bihar, India. Drag to wander in any direction and zoom in forever: every fish, elephant, peacock, tree, sun and turtle holds another whole world inside it. Drawn live in code on a full-screen canvas, with an automatic dive and a button for a new world. Like an infinite zoom, a fractal or a generative art map.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mukta:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light;--ink:#19141f;--paper:#f8ecd2;--red:#b8301c}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0;overflow:hidden;background:#f5e4c0;color:var(--ink);font:500 16px/1.35 Mukta,system-ui,sans-serif;overscroll-behavior:none}
+#view{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;display:block;user-select:none;-webkit-user-select:none}
+#view.held{cursor:grabbing}
+.snap{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;transition:opacity .7s}
+.dock{position:absolute;left:0;right:0;bottom:calc(18px + env(safe-area-inset-bottom,0px));display:grid;justify-items:center;gap:22px;padding-inline:16px;pointer-events:none}
+.bar,#hint{pointer-events:auto;background:var(--paper);border:2px solid var(--ink);box-shadow:0 0 0 4px var(--paper),0 0 0 6px var(--ink)}
+.bar{display:flex;align-items:center;border-radius:999px;padding:0 6px}
+#hint{margin:0;padding:8px 18px;border-radius:18px;text-align:center;text-wrap:balance;max-width:480px;transition:opacity .6s;pointer-events:none}
+#hint.gone{opacity:0}
+button{font:600 16px/1 Mukta,system-ui,sans-serif;color:inherit;background:none;border:0;height:48px;min-width:48px;padding:0 12px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;gap:7px;cursor:pointer;touch-action:manipulation;white-space:nowrap;-webkit-user-select:none;user-select:none}
+button:hover{color:var(--red)}button:focus-visible{outline:3px solid var(--red);outline-offset:-5px}
+#dive{background:var(--ink);color:var(--paper);height:38px;padding:0 18px 0 13px;margin-inline:4px}#dive:hover{background:var(--red)}#dive span{min-width:2.7em;text-align:left}
+svg{width:22px;height:22px;flex:none;fill:currentColor}.l{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+#depth{min-width:8.6em;text-align:center;font-variant-numeric:tabular-nums;padding-inline:4px}
+@media(max-width:480px){#depth{min-width:0;position:absolute;bottom:calc(100% + 12px);left:50%;transform:translateX(-50%);background:var(--paper);border:2px solid var(--ink);border-radius:99px;padding:3px 14px;white-space:nowrap}.dock{gap:66px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body>
+<canvas id="view" role="img" aria-label="An endless painting of fish, elephants, peacocks, trees and suns, each with another painting inside it"></canvas>
+<div class="dock">
+<p id="hint">Drag to wander, pinch to go deeper, or double-click a figure to step inside it.</p>
+<div class="bar">
+<button id="out" aria-label="Zoom out"><svg class="l" viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+<button id="in" aria-label="Zoom in"><svg class="l" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg></button>
+<button id="dive" aria-pressed="false" title="Fall inward forever"><svg viewBox="0 0 24 24"><path d="M8 5l11 7-11 7z"/></svg><span>Dive</span></button>
+<div id="depth" role="status">Where you began</div>
+<button id="new" title="Paint a different world">New world</button>
+</div></div>
+<script id="engine">
+/*
+ * Drawing kit, shared by every art form.
+ *
+ * All figures are drawn in "units": 1 unit is one cell of the 6 x 6 patch they are packed into. The canvas is scaled
+ * before a figure draws, so a figure never needs to know how many pixels it will cover.
+ *
+ * No DOM access here: this file also runs inside Web Workers.
+ */
+const TAU = Math.PI * 2;
+/**
+ * Seeded random numbers (mulberry32). The same seed always gives the same sequence, which is what makes
+ * every world repeatable: nothing in the picture ever uses Math.random().
+ * @param {number} a seed
+ * @returns {() => number} a function returning numbers in [0, 1)
+ */
+function rng(a) {
+  a = a >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** Straight-line blend from a to b. t = 0 gives a, t = 1 gives b. */
+const lerp = (a, b, t) => a + (b - a) * t;
+/** Pick one entry of array a, using random source r. */
+const pick = (r, a) => a[Math.floor(r() * a.length)];
+
+/**
+ * A smooth outline through points (Catmull-Rom turned into Beziers). A point [x, y, 1] is a sharp corner.
+ * @returns {{p: Path2D, pts: number[][], closed: boolean}} the path, plus sampled points along it
+ */
+function shape(P, closed = true) {
+  const n = P.length,
+    p = new Path2D(),
+    pts = [];
+  const at = i => (closed ? P[(i + n) % n] : P[Math.max(0, Math.min(n - 1, i))]);
+  p.moveTo(P[0][0], P[0][1]);
+  pts.push([P[0][0], P[0][1]]);
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = at(i - 1),
+      b = at(i),
+      c = at(i + 1),
+      d = at(i + 2),
+      k = 1 / 6;
+    const c1 = b[2] ? [b[0], b[1]] : [b[0] + (c[0] - a[0]) * k, b[1] + (c[1] - a[1]) * k];
+    const c2 = c[2] ? [c[0], c[1]] : [c[0] - (d[0] - b[0]) * k, c[1] - (d[1] - b[1]) * k];
+    p.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], c[0], c[1]);
+    for (let j = 1; j <= 8; j++) {
+      const t = j / 8,
+        u = 1 - t;
+      pts.push([0, 1].map(q => u * u * u * b[q] + 3 * u * u * t * c1[q] + 3 * u * t * t * c2[q] + t * t * t * c[q]));
+    }
+  }
+  if (closed) p.closePath();
+  return { p, pts, closed };
+}
+/** A circle or ellipse, optionally rotated, in the same {p, pts} form as shape(). */
+function disc(x, y, rx, ry = rx, rot = 0) {
+  const p = new Path2D();
+  p.ellipse(x, y, rx, ry, rot, 0, TAU);
+  p.closePath();
+  const pts = Array.from({ length: 64 }, (_, i) => {
+    const a = (i / 64) * TAU,
+      X = rx * Math.cos(a),
+      Y = ry * Math.sin(a);
+    return [x + X * Math.cos(rot) - Y * Math.sin(rot), y + X * Math.sin(rot) + Y * Math.cos(rot)];
+  });
+  return { p, pts, closed: true };
+}
+/**
+ * A tapering band that follows a centre line: necks, trunks, tails, snakes, arms.
+ * @param line function t -> [x, y], for t from 0 to 1
+ * @param wid function t -> full width at that point
+ */
+function ribbon(line, wid, n = 16) {
+  const L = [],
+    R = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n,
+      a = line(Math.max(0, t - 0.01)),
+      b = line(Math.min(1, t + 0.01)),
+      c = line(t);
+    const dx = b[0] - a[0],
+      dy = b[1] - a[1],
+      m = Math.hypot(dx, dy) || 1,
+      w = wid(t) / 2;
+    L.push([c[0] - (dy / m) * w, c[1] + (dx / m) * w]);
+    R.push([c[0] + (dy / m) * w, c[1] - (dx / m) * w]);
+  }
+  return shape(L.concat(R.reverse()));
+}
+/** A Bezier curve through any number of control points. Returns a function t -> [x, y]. Made for ribbon(). */
+const bez =
+  (...P) =>
+  t => {
+    let Q = P.map(p => p.slice());
+    while (Q.length > 1) Q = Q.slice(1).map((q, i) => [lerp(Q[i][0], q[0], t), lerp(Q[i][1], q[1], t)]);
+    return Q[0];
+  };
+/**
+ * One pointed petal or leaf.
+ * @param cx,cy centre of the flower the petal grows from
+ * @param a direction in radians
+ * @param r0,r1 distance from the centre at which it starts and ends
+ * @param w half width
+ * @param tip how far along (0..1) the widest part sits
+ * @returns {{p: Path2D, T: Function}} T(r, o) turns 'r out from the centre, o sideways' into a point,
+ *   which is how veins and dots are placed on it
+ */
+function petal(cx, cy, a, r0, r1, w, tip = 0.62) {
+  // pointed petal pointing along angle a
+  const c = Math.cos(a),
+    s = Math.sin(a),
+    T = (r, o) => [cx + c * r - s * o, cy + s * r + c * o],
+    l = r1 - r0;
+  const p = new Path2D(),
+    A = T(r0, 0),
+    B = T(r1, 0),
+    q = [T(r0 + l * 0.12, w * 0.75), T(r0 + l * tip, w * 0.85), T(r0 + l * tip, -w * 0.85), T(r0 + l * 0.12, -w * 0.75)];
+  p.moveTo(...A);
+  p.bezierCurveTo(...q[0], ...q[1], ...B);
+  p.bezierCurveTo(...q[2], ...q[3], ...A);
+  p.closePath();
+  return { p, T };
+}
+/**
+ * A thin wrapper over a 2D canvas context. Every method returns the brush, so calls can be chained.
+ * k scales all line widths at once: use it when a figure is drawn into a larger box, so its lines do not get fat.
+ * Shapes may be a Path2D or anything with a .p that is one.
+ */
+class Brush {
+  constructor(g, k = 1) {
+    this.g = g;
+    this.k = k;
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+  }
+  P(s) {
+    return s.p || s;
+  }
+  /** Fill a shape with a flat colour. */
+  fill(s, c) {
+    this.g.fillStyle = c;
+    this.g.fill(this.P(s));
+    return this;
+  }
+  /** Stroke a shape. dash is a canvas dash pattern; cap 'butt' gives square ticks. */
+  line(s, c, w, dash, cap = 'round') {
+    const g = this.g,
+      k = this.k;
+    w *= k;
+    if (dash && k !== 1) dash = dash.map(v => v * k);
+    g.strokeStyle = c;
+    g.lineWidth = w;
+    g.lineCap = cap;
+    if (dash) g.setLineDash(dash);
+    g.stroke(this.P(s));
+    if (dash) g.setLineDash([]);
+    return this;
+  }
+  /** A row of round dots along an outline: dots of diameter d, spaced gap apart. */
+  dots(s, c, d, gap) {
+    return this.line(s, c, d, [0, gap]);
+  }
+  /** One straight line. */
+  seg(x1, y1, x2, y2, c, w) {
+    const p = new Path2D();
+    p.moveTo(x1, y1);
+    p.lineTo(x2, y2);
+    return this.line(p, c, w);
+  }
+  /** A smooth open curve through points. */
+  curve(P, c, w) {
+    return this.line(shape(P, false), c, w);
+  }
+  /** A filled circle. */
+  dot(x, y, r, c) {
+    const g = this.g;
+    g.fillStyle = c;
+    g.beginPath();
+    g.arc(x, y, r, 0, TAU);
+    g.fill();
+    return this;
+  }
+  /** A circle outline. */
+  ring(x, y, r, c, w) {
+    const g = this.g;
+    g.strokeStyle = c;
+    g.lineWidth = w * this.k;
+    g.beginPath();
+    g.arc(x, y, r, 0, TAU);
+    g.stroke();
+    return this;
+  }
+  /** Run fn with drawing limited to the inside of a shape. */
+  clip(s, fn) {
+    const g = this.g;
+    g.save();
+    g.clip(this.P(s));
+    fn();
+    g.restore();
+    return this;
+  }
+  /**
+   * The Mithila double line: two parallel lines with fine ticks between them. This one stroke does more than any other
+   * to make a figure read as Madhubani. Three strokes on one path: wide ink, narrower paper, then a dashed ink stroke
+   * whose dashes become the ticks.
+   */
+  dbl(s, ink, paper, w = 0.055, tick = 0.028) {
+    this.line(s, ink, w + 0.012);
+    this.line(s, paper, w - 0.012);
+    return this.line(s, ink, w - 0.008, [0.0075, tick], 'butt');
+  }
+}
+
+/** A plain closed path from sampled points, stretched by w,h and shrunk about its own centre by k. */
+function pathOf(pts, w = 1, h = 1, k = 1) {
+  const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length,
+    cy = pts.reduce((a, p) => a + p[1], 0) / pts.length,
+    p = new Path2D();
+  pts.forEach((q, i) => p[i ? 'lineTo' : 'moveTo']((cx + (q[0] - cx) * k) * w, (cy + (q[1] - cy) * k) * h));
+  p.closePath();
+  return p;
+}
+
+/*
+ * Madhubani (Mithila) figures. All original, all drawn from curves in this file: nothing is traced, scanned or made by an image generator.
+ *
+ * MB is a table: name -> { sizes, draw }.
+ *   sizes  the boxes the figure may fill, in units, e.g. [2, 1]. The packer picks from these.
+ *   draw(g, w, h, r, c) paints the figure into a w x h box with its top left corner at 0,0 and returns:
+ *     sil    outlines of everything solid. The flower filler keeps clear of these.
+ *     belly  the "window": closed shapes in which a whole child world will appear. [] = no window (the snake).
+ *     pad    extra clearance around sil, in units
+ *     rim    'dbl' if the window needs its own ticked border redrawn after the child world is painted
+ *     top    optional function(ctx) that repaints whatever lies OVER the window, like the peacock's neck
+ *   g is the canvas context, r a seeded random source (vary details with it, never the silhouette), c the colours.
+ *
+ * Colours c:
+ *   out    outline            body   main fill, and the ground colour of the child world inside the window
+ *   ink    lines on the body  acc, acc2  second and third colours
+ *   paper  light gap in the double line, eyes, skin     gl  lines drawn on the ground (legs, stems)
+ *   vein   leaf veins
+ *
+ * See docs/09-adding-figures-and-art-forms.md before adding one.
+ */
+/** The figure table. Everything the packer can place. */
+const MB = {};
+/** Rows of overlapping U-shaped scales or feathers over a rectangle. Clip to a body before calling. */
+function scales(b, x0, y0, x1, y1, s, c, w) {
+  const p = new Path2D(),
+    q = new Path2D();
+  let row = 0;
+  for (let x = x0 - s; x < x1 + s; x += s * 0.72, row++)
+    for (let y = y0 - s + ((row % 2) * s) / 2; y < y1 + s; y += s) {
+      p.moveTo(x, y - s / 2);
+      p.arc(x - s * 0.06, y, s / 2, -Math.PI / 2, Math.PI / 2);
+      q.moveTo(x, y - s * 0.22);
+      q.arc(x - s * 0.04, y, s * 0.22, -Math.PI / 2, Math.PI / 2);
+    }
+  b.line(p, c, w);
+  b.line(q, c, w * 0.7);
+}
+/** The big almond-shaped Mithila eye, with brow. dir flips which corner droops. */
+function almond(b, x, y, w, dir, c) {
+  // the big Mithila eye
+  const e = shape([
+    [x - w, y + w * 0.1 * dir, 1],
+    [x - w * 0.3, y - w * 0.46],
+    [x + w * 0.35, y - w * 0.42],
+    [x + w, y + w * 0.04, 1],
+    [x + w * 0.3, y + w * 0.36],
+    [x - w * 0.35, y + w * 0.36],
+  ]);
+  b.fill(e, c.paper).line(e, c.out, w * 0.13);
+  b.dot(x, y - w * 0.03, w * 0.33, c.out).dot(x + w * 0.1, y - w * 0.13, w * 0.08, c.paper);
+  b.curve(
+    [
+      [x - w * 1.15, y - w * 0.42],
+      [x, y - w * 0.92],
+      [x + w * 1.2, y - w * 0.45],
+    ],
+    c.out,
+    w * 0.13,
+  );
+}
+/** The round animal eye: rings of ink and paper, and a glint. */
+function beadEye(b, x, y, r, c) {
+  b.dot(x, y, r, c.out)
+    .dot(x, y, r * 0.8, c.paper)
+    .dot(x, y, r * 0.5, c.out)
+    .dot(x + r * 0.16, y - r * 0.16, r * 0.13, c.paper);
+}
+/** One leaf with veins, growing from x,y in direction a. l = length, w = half width. */
+function leaf(b, x, y, a, l, w, fill, c, veins = true) {
+  const p = petal(x, y, a, 0, l, w, 0.5),
+    lw = Math.min(0.013, l * 0.05);
+  b.fill(p, fill).line(p, c.out, lw);
+  if (veins && l > 0.13) {
+    const q = new Path2D(),
+      n = l > 0.22 ? 6 : 4;
+    q.moveTo(...p.T(l * 0.06, 0));
+    q.lineTo(...p.T(l * 0.86, 0));
+    for (let i = 1; i < n; i++) {
+      const r = l * (0.1 + (i * 0.7) / n),
+        o = w * 0.42 * Math.sin(Math.PI * (i / (n + 1) + 0.1));
+      q.moveTo(...p.T(r, 0));
+      q.lineTo(...p.T(r + l * 0.1, o));
+      q.moveTo(...p.T(r, 0));
+      q.lineTo(...p.T(r + l * 0.1, -o));
+    }
+    b.line(q, fill === c.body ? c.ink : fill === c.paper ? c.out : c.vein, Math.min(0.008, l * 0.028));
+  }
+}
+/**
+ * A flower: one or more rings of petals. cols gives a fill (f) and a line colour (l) for each ring.
+ * @returns radius of the innermost ring
+ */
+function rosette(b, x, y, R, n, layers, c, cols) {
+  for (let k = 0; k < layers; k++) {
+    const r1 = R * (1 - (k * 0.8) / (layers + 0.6)),
+      r0 = r1 * 0.28,
+      off = ((k % 2) * Math.PI) / n,
+      w = ((Math.PI * r1) / n) * 0.78;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU + off - Math.PI / 2,
+        p = petal(x, y, a, r0, r1, w, 0.7);
+      b.fill(p, cols[k % cols.length].f).line(p, c.out, R * 0.02);
+      const q = new Path2D();
+      for (const o of [-0.36, 0, 0.36]) {
+        q.moveTo(...p.T(r0 + (r1 - r0) * 0.45, o * w * 0.7));
+        q.lineTo(...p.T(r1 - (r1 - r0) * (0.16 + Math.abs(o) * 0.5), o * w * 0.55));
+      }
+      b.line(q, cols[k % cols.length].l, R * 0.013);
+    }
+  }
+  return R * (1 - ((layers - 1) * 0.8) / (layers + 0.6));
+}
+
+/** Fish. Window: the body behind the gill. */
+MB.fish = {
+  sizes: [
+    [2, 1],
+    [3, 2],
+  ],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g),
+      s = w / 2,
+      y = h / 2,
+      X = v => v * s,
+      Y = v => y + v * s,
+      m = (x, v) => [X(x), Y(v)];
+    const plump = 0.3 + r() * 0.05;
+    const body = shape([
+      m(0.1, 0.02),
+      m(0.2, -0.14),
+      m(0.45, -0.27),
+      m(0.8, -plump),
+      m(1.15, -0.22),
+      m(1.42, -0.08),
+      m(1.5, 0),
+      m(1.42, 0.08),
+      m(1.15, 0.22),
+      m(0.8, plump),
+      m(0.45, 0.27),
+      m(0.2, 0.15),
+    ]);
+    const tail = shape([
+      m(1.4, 0),
+      m(1.55, -0.13),
+      m(1.72, -0.34),
+      [X(1.93), Y(-0.4), 1],
+      m(1.86, -0.2),
+      [X(1.76), Y(0), 1],
+      m(1.86, 0.2),
+      [X(1.93), Y(0.4), 1],
+      m(1.72, 0.34),
+      m(1.55, 0.13),
+    ]);
+    // fins: a run of overlapping rounded lobes
+    const fin = (x0, x1, sgn, n) => {
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) / n,
+          x = lerp(x0, x1, t),
+          yy = -sgn * plump * Math.sin((Math.PI * (x - 0.05)) / 1.5) * 0.97;
+        const p = petal(
+          X(x),
+          Y(yy * 0.92),
+          (-sgn * Math.PI) / 2 + 0.55,
+          0,
+          s * (0.15 + 0.05 * Math.sin(Math.PI * t)),
+          s * 0.075,
+          0.7,
+        );
+        b.fill(p, i % 2 ? c.acc : c.acc2).line(p, c.out, 0.014 * s);
+        b.seg(...p.T(0.03 * s, 0), ...p.T(0.11 * s, 0), c.out, 0.009 * s);
+      }
+    };
+    fin(0.5, 1.28, 1, 8);
+    fin(0.62, 1.2, -1, 6);
+    b.fill(tail, c.acc);
+    b.clip(tail, () => {
+      for (let i = -7; i <= 7; i++) b.curve([m(1.42, i * 0.006), m(1.65, i * 0.034), m(1.98, i * 0.062)], c.out, 0.011 * s);
+      const band = new Path2D();
+      band.arc(X(1.35), y, 0.4 * s, -1, 1);
+      b.line(band, c.body, 0.055 * s).line(band, c.out, 0.055 * s, [0.008 * s, 0.03 * s], 'butt');
+    });
+    b.dbl(tail, c.out, c.paper, 0.042 * s, 0.026 * s);
+    b.fill(body, c.body);
+    const gill = [m(0.52, -0.34), m(0.6, -0.17), m(0.63, 0), m(0.6, 0.17), m(0.52, 0.34)];
+    b.clip(body, () => {
+      scales(b, X(0.66), Y(-0.36), X(1.5), Y(0.36), 0.1 * s, c.ink, 0.0085 * s);
+      const head = shape([m(0, -0.4), ...gill, m(0, 0.4)]);
+      b.fill(head, c.acc2);
+      for (let i = 1; i < 4; i++)
+        b.line(
+          shape(
+            gill.map(p => [p[0] - i * 0.035 * s, p[1]]),
+            false,
+          ),
+          c.out,
+          0.009 * s,
+        );
+      b.line(shape(gill, false), c.out, 0.06 * s)
+        .line(shape(gill, false), c.paper, 0.044 * s)
+        .dots(shape(gill, false), c.out, 0.022 * s, 0.05 * s);
+    });
+    b.dbl(body, c.out, c.paper, 0.05 * s, 0.026 * s);
+    beadEye(b, X(0.33), Y(-0.05), 0.085 * s, c);
+    b.curve([m(0.155, 0.055), m(0.2, 0.085), m(0.27, 0.075)], c.out, 0.016 * s);
+    for (let i = 0; i < 3; i++) b.dot(X(0.42), Y(0.06 + i * 0.045), 0.012 * s, c.out);
+    const belly = shape([
+      m(0.7, -0.2),
+      m(0.85, -0.235),
+      m(1.1, -0.17),
+      m(1.33, -0.05),
+      m(1.36, 0),
+      m(1.33, 0.05),
+      m(1.1, 0.17),
+      m(0.85, 0.235),
+      m(0.7, 0.2),
+      m(0.72, 0),
+    ]);
+    return { sil: [body, tail], belly: [belly], pad: 0.12 * s };
+  },
+};
+
+/** Elephant with a saddle cloth. Window: the cloth. */
+MB.elephant = {
+  sizes: [[3, 2]],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g);
+    const back = shape([
+        [1.5, 1.2],
+        [1.86, 1.2],
+        [1.86, 1.84, 1],
+        [1.5, 1.84, 1],
+      ]),
+      back2 = shape([
+        [1.98, 1.15],
+        [2.3, 1.15],
+        [2.26, 1.84, 1],
+        [1.93, 1.84, 1],
+      ]);
+    for (const q of [back, back2]) b.fill(q, c.acc2).dbl(q, c.out, c.paper, 0.04, 0.028);
+    const tl = bez([2.6, 0.66], [2.86, 0.7], [2.8, 1.05], [2.84, 1.3]),
+      tail = ribbon(tl, t => 0.07 - 0.03 * t);
+    for (let i = -2; i <= 2; i++) leaf(b, 2.84, 1.27, Math.PI / 2 + i * 0.22, 0.26, 0.05, i % 2 ? c.acc : c.acc2, c, false);
+    b.fill(tail, c.body).line(tail, c.out, 0.018);
+    const body = shape([
+      [0.94, 0.4],
+      [1.22, 0.36],
+      [1.7, 0.28],
+      [2.2, 0.33],
+      [2.54, 0.56],
+      [2.68, 0.95],
+      [2.68, 1.4],
+      [2.7, 1.86, 1],
+      [2.28, 1.86, 1],
+      [2.26, 1.56],
+      [2.13, 1.36],
+      [1.8, 1.4],
+      [1.53, 1.36],
+      [1.44, 1.54],
+      [1.45, 1.86, 1],
+      [1.03, 1.86, 1],
+      [1.02, 1.5],
+      [0.95, 1.16],
+      [0.8, 1.1],
+      [0.74, 1.28],
+      [0.66, 1.5],
+      [0.48, 1.66],
+      [0.27, 1.6],
+      [0.17, 1.38],
+      [0.2, 1.2, 1],
+      [0.34, 1.2, 1],
+      [0.34, 1.36],
+      [0.42, 1.42],
+      [0.5, 1.3],
+      [0.5, 1.0],
+      [0.53, 0.7],
+      [0.7, 0.46],
+    ]);
+    b.fill(body, c.body);
+    b.clip(body, () => {
+      for (let i = 0; i < 13; i++) {
+        const t = i / 12,
+          p = bez([0.5, 0.82], [0.48, 1.2], [0.5, 1.6], [0.3, 1.5])(t);
+        b.curve(
+          [
+            [p[0] - 0.02, p[1]],
+            [p[0] + 0.1, p[1] + 0.025],
+            [p[0] + 0.26, p[1] + 0.0],
+          ],
+          c.ink,
+          0.011,
+        );
+      }
+      for (const x of [1.03, 2.28]) {
+        for (let k = 0; k < 2; k++) {
+          b.seg(x - 0.1, 1.62 + k * 0.1, x + 0.55, 1.62 + k * 0.1, c.acc, 0.055);
+          b.line(
+            (() => {
+              const p = new Path2D();
+              p.moveTo(x, 1.62 + k * 0.1);
+              p.lineTo(x + 0.5, 1.62 + k * 0.1);
+              return p;
+            })(),
+            c.out,
+            0.024,
+            [0, 0.05],
+          );
+        }
+        for (let k = 0; k < 4; k++) {
+          const q = new Path2D();
+          q.arc(x + 0.055 + k * 0.105, 1.88, 0.05, Math.PI, 0);
+          b.fill(q, c.paper).line(q, c.out, 0.012);
+        }
+      }
+      for (let y = 0.3, j = 0; y < 1.6; y += 0.062, j++)
+        for (let x = 0.92 + (j % 2) * 0.036; x < 2.75; x += 0.072) b.dot(x, y, 0.0095, c.ink);
+      for (const [x, y, R] of [
+        [2.5, 0.86, 0.13],
+        [2.5, 1.2, 0.1],
+        [1.24, 1.38, 0.1],
+        [2.5, 1.45, 0.08],
+      ]) {
+        b.dot(x, y, R * 1.12, c.body);
+        rosette(b, x, y, R, 7, 1, c, [{ f: c.acc, l: c.out }]);
+        b.dot(x, y, R * 0.3, c.out).dot(x, y, R * 0.18, c.paper);
+      }
+      const hd = shape([
+        [0.5, 0.56],
+        [0.72, 0.4],
+        [0.95, 0.38],
+        [1.0, 0.56],
+        [0.88, 0.6],
+        [0.7, 0.58],
+      ]);
+      b.fill(hd, c.acc2).line(hd, c.out, 0.014).dots(hd, c.out, 0.016, 0.034);
+    });
+    b.dbl(body, c.out, c.paper, 0.055, 0.028);
+    // saddle cloth: the window
+    const cloth = shape([
+      [1.55, 0.31, 1],
+      [1.95, 0.27],
+      [2.36, 0.38, 1],
+      [2.42, 0.8],
+      [2.44, 1.14, 1],
+      [2.0, 1.19],
+      [1.54, 1.16, 1],
+      [1.52, 0.7],
+    ]);
+    for (let i = 0; i < 9; i++) {
+      const x = 1.59 + i * 0.1,
+        q = petal(x, 1.13, Math.PI / 2, 0, 0.16, 0.055, 0.6);
+      b.fill(q, i % 2 ? c.acc : c.acc2).line(q, c.out, 0.011);
+      b.dot(x, 1.31, 0.016, c.ink);
+    }
+    b.fill(cloth, c.acc)
+      .line(cloth, c.out, 0.13)
+      .line(cloth, c.acc2, 0.108)
+      .line(cloth, c.out, 0.05, [0.03, 0.05], 'butt')
+      .line(cloth, c.out, 0.012);
+    const win = shape([
+      [1.63, 0.4, 1],
+      [1.95, 0.36],
+      [2.29, 0.45, 1],
+      [2.34, 0.8],
+      [2.36, 1.06, 1],
+      [2.0, 1.1],
+      [1.62, 1.07, 1],
+      [1.6, 0.72],
+    ]);
+    b.fill(win, c.body).line(win, c.out, 0.016);
+    b.clip(win, () =>
+      rosette(b, 1.98, 0.73, 0.26, pick(r, [6, 8, 10]), pick(r, [2, 3]), c, [
+        { f: c.acc, l: c.out },
+        { f: c.acc2, l: c.out },
+      ]),
+    );
+    const ear = shape([
+      [1.0, 0.5],
+      [1.24, 0.5],
+      [1.42, 0.72],
+      [1.38, 0.98],
+      [1.2, 1.2],
+      [1.08, 1.06],
+      [1.0, 0.84],
+    ]);
+    b.fill(ear, c.acc2);
+    b.clip(ear, () => {
+      for (let i = 1; i < 5; i++) b.line(ear, i % 2 ? c.out : c.acc, 0.3 - i * 0.055);
+      b.line(ear, c.acc2, 0.055);
+    });
+    b.dbl(ear, c.out, c.paper, 0.042, 0.026);
+    const tusk = ribbon(bez([0.62, 1.02], [0.56, 1.2], [0.4, 1.12]), t => 0.085 * (1 - t) + 0.01);
+    b.fill(tusk, c.paper).line(tusk, c.out, 0.014);
+    // forehead ornament and eye
+    almond(b, 0.76, 0.76, 0.125, 1, c);
+    return { sil: [body, back, back2, tail, ear], belly: [win], pad: 0.06 };
+  },
+};
+
+/** Dancing peacock. Window: the band of the fan. Its neck lies over the window, so it returns top(). */
+MB.peacock = {
+  sizes: [[2, 2]],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g);
+    g.save();
+    g.translate(1, 1.95);
+    g.scale(1.0, 1.06);
+    g.translate(-1, -1.95);
+    const cx = 1,
+      cy = 1.24,
+      n = 17,
+      a0 = Math.PI * 0.92,
+      a1 = Math.PI * 2.08;
+    for (const L of [0, 1])
+      for (let i = 0; i < n - L; i++) {
+        const a = lerp(a0, a1, (i + L * 0.5) / (n - 1)),
+          R = L ? 0.86 : 1.0 - Math.abs(i - 8) * 0.004,
+          p = petal(cx, cy, a, 0.4, R, 0.108, 0.84);
+        b.fill(p, L ? c.acc2 : c.acc).line(p, c.out, 0.016);
+        const q = new Path2D();
+        for (let k = 0; k < 6; k++) {
+          const rr = 0.5 + k * 0.05;
+          q.moveTo(...p.T(rr, -0.035));
+          q.lineTo(...p.T(rr + 0.03, 0));
+          q.lineTo(...p.T(rr, 0.035));
+        }
+        b.line(q, c.out, 0.008);
+        const [ex, ey] = p.T(R - 0.13, 0);
+        b.dot(ex, ey, 0.056, c.out).dot(ex, ey, 0.045, c.paper).dot(ex, ey, 0.032, c.body).dot(ex, ey, 0.013, c.paper);
+      }
+    const fan = new Path2D();
+    fan.arc(cx, cy, 0.56, a0, a1);
+    fan.arc(cx, cy, 0.2, a1, a0, true);
+    fan.closePath();
+    b.fill(fan, c.body);
+    b.clip(fan, () => {
+      for (let k = 0; k < 4; k++)
+        for (let i = 0; i < 22; i++) {
+          const a = lerp(a0, a1, (i + (k % 2) / 2) / 21),
+            rr = 0.28 + k * 0.08;
+          const q = new Path2D();
+          q.arc(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr, 0.034, a - 1.6, a + 1.6);
+          b.line(q, c.ink, 0.008);
+        }
+    });
+    b.dbl(fan, c.out, c.paper, 0.042, 0.026);
+    const legs = [
+      [0.94, 1.62, 0.88],
+      [1.1, 1.62, 1.14],
+    ];
+    for (const [x, y, x2] of legs) {
+      b.seg(x, y, x2, 1.9, c.gl, 0.03);
+      for (const o of [-0.09, 0, 0.07]) b.seg(x2, 1.88, x2 + o, 1.95, c.gl, 0.02);
+    }
+    const neck = ribbon(bez([1.04, 1.42], [1.22, 1.12], [0.82, 1.02], [0.93, 0.7]), t => lerp(0.4, 0.13, Math.min(1, t * 1.25))),
+      torso = disc(1.04, 1.45, 0.25, 0.235),
+      head = disc(0.92, 0.69, 0.095, 0.085);
+    const top = zz =>
+      ((g, b) => {
+        g.save();
+        g.translate(1, 1.95);
+        g.scale(1, 1.06);
+        g.translate(-1, -1.95);
+        const beak = shape([
+          [0.86, 0.65, 1],
+          [0.7, 0.73, 1],
+          [0.86, 0.74, 1],
+        ]);
+        for (let i = -2; i <= 2; i++) {
+          const a = -Math.PI / 2 + i * 0.24 + 0.1;
+          b.seg(0.93, 0.63, 0.93 + Math.cos(a) * 0.2, 0.63 + Math.sin(a) * 0.2, c.out, 0.013);
+          const x = 0.93 + Math.cos(a) * 0.22,
+            y = 0.63 + Math.sin(a) * 0.22;
+          b.dot(x, y, 0.03, c.out).dot(x, y, 0.019, c.acc);
+        }
+        for (const q of [neck, torso, head]) b.line(q, c.out, 0.07);
+        for (const q of [neck, torso, head]) b.line(q, c.paper, 0.044);
+        for (const q of [neck, torso, head]) b.fill(q, c.out);
+        g.save();
+        g.translate(0, 0);
+        for (const q of [neck, torso, head]) b.fill(q, c.body);
+        g.restore();
+        for (let i = 0; i < 9; i++) {
+          const p = bez([1.04, 1.42], [1.22, 1.12], [0.82, 1.02], [0.93, 0.7])(0.24 + i * 0.075),
+            q = new Path2D(),
+            ww = 0.15 - i * 0.011;
+          q.moveTo(p[0] - ww * 0.8, p[1] - 0.02);
+          q.quadraticCurveTo(p[0], p[1] + 0.05, p[0] + ww * 0.8, p[1] - 0.02);
+          b.line(q, i % 2 ? c.ink : c.acc, 0.012);
+        }
+        b.fill(beak, c.acc).line(beak, c.out, 0.012);
+        beadEye(b, 0.905, 0.68, 0.042, c);
+        const wing = disc(1.05, 1.46, 0.165, 0.155);
+        b.fill(wing, c.body).line(wing, c.out, 0.05).line(wing, c.acc, 0.034).dots(wing, c.out, 0.018, 0.036);
+        rosette(b, 1.05, 1.46, 0.13, 7, 2, c, [
+          { f: c.acc, l: c.out },
+          { f: c.paper, l: c.out },
+        ]);
+        g.restore();
+      })(zz || g, new Brush(zz || g));
+    g.restore();
+    top();
+    const fanW = new Path2D();
+    fanW.addPath(fan, new DOMMatrix([1, 0, 0, 1.06, 0, 1.95 * (1 - 1.06)]));
+    return {
+      top,
+      sil: [
+        shape([
+          [0.01, 1.3],
+          [0.12, 0.62],
+          [0.5, 0.2],
+          [1, 0.08],
+          [1.5, 0.2],
+          [1.88, 0.62],
+          [1.99, 1.3],
+          [1.85, 1.5, 1],
+          [0.15, 1.5, 1],
+        ]),
+        torso,
+        shape([
+          [0.7, 1.6, 1],
+          [1.3, 1.6, 1],
+          [1.3, 1.96, 1],
+          [0.7, 1.96, 1],
+        ]),
+      ],
+      belly: [fanW],
+      pad: 0.04,
+    };
+  },
+};
+
+/** Tree of life. Window: the whole canopy. The roomiest window there is, so the dive likes it best. */
+MB.tree = {
+  sizes: [[2, 3]],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g),
+      cy = 1.12;
+    const trunk = shape([
+      [0.9, 1.7],
+      [0.93, 2.2],
+      [0.84, 2.6],
+      [0.6, 2.88, 1],
+      [1.4, 2.88, 1],
+      [1.16, 2.6],
+      [1.07, 2.2],
+      [1.1, 1.7],
+    ]);
+    for (const s of [-1, 1])
+      for (let i = 0; i < 3; i++)
+        leaf(b, 1 + s * 0.08, 2.52 - i * 0.24, s > 0 ? -0.5 : Math.PI + 0.5, 0.42 - i * 0.05, 0.12, i % 2 ? c.acc : c.acc2, c);
+    b.fill(trunk, c.acc2);
+    b.clip(trunk, () => {
+      for (let i = 0; i < 26; i++)
+        b.curve(
+          [
+            [0.5, 1.72 + i * 0.05],
+            [1, 1.76 + i * 0.05],
+            [1.5, 1.72 + i * 0.05],
+          ],
+          c.out,
+          0.009,
+        );
+    });
+    b.dbl(trunk, c.out, c.paper, 0.042, 0.026);
+    const n = pick(r, [24, 30, 36]);
+    for (const L of [0, 1])
+      for (let i = 0; i < n; i++) {
+        const a = ((i + L * 0.5) / n) * TAU + 0.05,
+          k = 0.95 - 0.0 * L,
+          rx = 0.66,
+          ry = 0.8,
+          x = 1 + Math.cos(a) * rx * 0.96,
+          y = cy + Math.sin(a) * ry * 0.96,
+          na = Math.atan2(Math.sin(a) / ry, Math.cos(a) / rx);
+        leaf(b, x, y, na, L ? 0.22 : 0.3, 0.085, L ? c.acc : c.acc2, c);
+      }
+    const can = disc(1, cy, 0.67, 0.81);
+    b.fill(can, c.body);
+    b.clip(can, () => {
+      const st = new Path2D();
+      for (let i = 0; i < 5; i++)
+        for (const s of [-1, 1]) {
+          const y = 1.8 - i * 0.27;
+          st.moveTo(1, y);
+          st.quadraticCurveTo(1 + s * 0.3, y - 0.05, 1 + s * (0.5 - i * 0.05), y - 0.3);
+        }
+      st.moveTo(1, 1.95);
+      st.lineTo(1, 0.5);
+      b.line(st, c.ink, 0.02);
+      for (let i = 0; i < 5; i++)
+        for (const s of [-1, 1]) {
+          const y = 1.8 - i * 0.27;
+          for (let k = 0; k < 4; k++) {
+            const t = 0.3 + k * 0.22,
+              x = 1 + s * (t * 0.6 * (1 - i * 0.08)),
+              yy = y - 0.3 * t * t - 0.02;
+            leaf(b, x, yy, -Math.PI / 2 + s * (k % 2 ? 0.1 : 1.1), 0.15, 0.05, k % 2 ? c.acc : c.acc2, c, false);
+          }
+          rosette(b, 1 + s * (0.52 - i * 0.06), y - 0.32, 0.075, 7, 1, c, [{ f: c.paper, l: c.out }]);
+          b.dot(1 + s * (0.52 - i * 0.06), y - 0.32, 0.02, c.out);
+        }
+    });
+    b.dbl(can, c.out, c.paper, 0.055, 0.028);
+    return {
+      sil: [
+        disc(1, cy, 0.95, 1.09),
+        trunk,
+        shape([
+          [0.6, 1.95, 1],
+          [1.4, 1.95, 1],
+          [1.4, 2.6, 1],
+          [0.6, 2.6, 1],
+        ]),
+      ],
+      belly: [disc(1, cy, 0.63, 0.77)],
+      pad: 0.03,
+    };
+  },
+};
+
+/** Lotus seen from above. Window: the centre. */
+MB.lotus = {
+  sizes: [
+    [1, 1],
+    [2, 2],
+  ],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g),
+      R = w * 0.47,
+      n = pick(r, w > 1 ? [12, 14, 16] : [8, 10, 12]),
+      L = w > 1 ? 3 : 2;
+    const cols = [
+      { f: c.body, l: c.ink },
+      { f: c.acc, l: c.out },
+      { f: c.acc2, l: c.out },
+    ];
+    if (r() < 0.5) cols.reverse();
+    rosette(b, w / 2, h / 2, R, n, L, c, cols);
+    const d = disc(w / 2, h / 2, R * 0.36);
+    b.fill(d, c.body).dbl(d, c.out, c.paper, 0.05 * w * 0.8, 0.028);
+    for (let k = 1; k < 4; k++)
+      for (let i = 0; i < k * 6; i++) {
+        const a = (i / (k * 6)) * TAU;
+        b.dot(w / 2 + Math.cos(a) * R * 0.085 * k, h / 2 + Math.sin(a) * R * 0.085 * k, R * 0.022, c.ink);
+      }
+    b.dot(w / 2, h / 2, R * 0.03, c.acc);
+    return { sil: [disc(w / 2, h / 2, R * 0.97)], belly: [disc(w / 2, h / 2, R * 0.315)], pad: 0.02 };
+  },
+};
+
+/** Sun with a face. Window: the ring around the face. */
+MB.sun = {
+  sizes: [[2, 2]],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g),
+      x = 1,
+      y = 1,
+      n = pick(r, [16, 20, 24, 28]);
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU;
+      const p = petal(x, y, a, 0.66, i % 2 ? 0.93 : 0.98, i % 2 ? 0.1 : 0.085, 0.35);
+      b.fill(p, i % 2 ? c.acc : c.acc2).line(p, c.out, 0.015);
+      b.seg(...p.T(0.74, 0), ...p.T(0.88, 0), c.out, 0.01);
+    }
+    const o = disc(x, y, 0.72),
+      f = disc(x, y, 0.5);
+    b.fill(o, c.body);
+    for (let i = 0; i < 28; i++) {
+      const a = (i / 28) * TAU,
+        p = petal(x, y, a, 0.53, 0.69, 0.055, 0.6);
+      b.fill(p, i % 2 ? c.acc : c.paper).line(p, c.out, 0.01);
+    }
+    b.dbl(o, c.out, c.paper, 0.045, 0.027);
+    b.fill(f, c.acc).dbl(f, c.out, c.paper, 0.05, 0.027);
+    almond(b, x - 0.19, y - 0.06, 0.145, 1, c);
+    g.save();
+    g.translate(2 * x, 0);
+    g.scale(-1, 1);
+    almond(b, x - 0.19, y - 0.06, 0.145, 1, c);
+    g.restore();
+    b.curve(
+      [
+        [x - 0.035, y - 0.1],
+        [x - 0.04, y + 0.08],
+        [x - 0.075, y + 0.14],
+        [x, y + 0.175],
+        [x + 0.075, y + 0.14],
+        [x + 0.04, y + 0.08],
+        [x + 0.035, y - 0.1],
+      ],
+      c.out,
+      0.015,
+    );
+    b.ring(x + 0.1, y + 0.16, 0.035, c.out, 0.01);
+    const lip = shape([
+      [x - 0.13, y + 0.26, 1],
+      [x - 0.05, y + 0.235],
+      [x, y + 0.25],
+      [x + 0.05, y + 0.235],
+      [x + 0.13, y + 0.26, 1],
+      [x, y + 0.33],
+    ]);
+    b.fill(lip, c.body).line(lip, c.out, 0.012);
+    b.seg(x - 0.11, y + 0.265, x + 0.11, y + 0.265, c.out, 0.009);
+    const til = petal(x, y - 0.16, -Math.PI / 2, 0, 0.22, 0.055, 0.5);
+    b.fill(til, c.body).line(til, c.out, 0.012);
+    b.dot(x, y - 0.25, 0.016, c.paper);
+    for (const s of [-1, 1]) {
+      rosette(b, x + s * 0.31, y + 0.14, 0.075, 7, 1, c, [{ f: c.body, l: c.ink }]);
+      b.dot(x + s * 0.31, y + 0.14, 0.02, c.paper);
+    }
+    const ann = new Path2D();
+    ann.arc(x, y, 0.69, 0, TAU);
+    ann.closePath();
+    ann.moveTo(x + 0.53, y); // lift the pen, or a stray line joins the two circles
+    ann.arc(x, y, 0.53, 0, TAU, true);
+    ann.closePath();
+    return { sil: [disc(x, y, 0.95)], belly: [ann], pad: 0.02 };
+  },
+};
+
+/** Turtle seen from above. Window: the shell. */
+MB.turtle = {
+  sizes: [
+    [1, 1],
+    [2, 2],
+  ],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g, w > 1 ? 0.6 : 1);
+    g.save();
+    g.scale(w, h);
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      const l = petal(0.5 + sx * 0.2, 0.54 + sy * 0.19, Math.atan2(sy * 0.8, sx), 0, 0.24, 0.085, 0.75);
+      b.fill(l, c.acc).line(l, c.out, 0.016);
+      for (let k = 1; k < 4; k++) b.seg(...l.T(0.07 + k * 0.035, -0.03), ...l.T(0.07 + k * 0.035, 0.03), c.out, 0.009);
+    }
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      const l = petal(0.5 + sx * 0.2, 0.54 + sy * 0.19, Math.atan2(sy * 0.8, sx), 0, 0.24, 0.085, 0.75);
+      b.dots(l, c.out, 0.012, 0.026);
+    }
+    const tl = petal(0.5, 0.86, Math.PI / 2, 0, 0.1, 0.03);
+    b.fill(tl, c.acc).line(tl, c.out, 0.013);
+    const head = shape([
+      [0.44, 0.24],
+      [0.42, 0.12],
+      [0.5, 0.04],
+      [0.58, 0.12],
+      [0.56, 0.24],
+    ]);
+    b.fill(head, c.acc2).line(head, c.out, 0.018);
+    for (const s of [-1, 1]) beadEye(b, 0.5 + s * 0.045, 0.12, 0.026, c);
+    const sh = disc(0.5, 0.54, 0.3, 0.335);
+    b.fill(sh, c.body);
+    b.clip(sh, () => {
+      rosette(
+        b,
+        0.5,
+        0.54,
+        0.3,
+        pick(r, [6, 8, 9, 11]),
+        pick(r, [2, 2, 3]),
+        c,
+        r() < 0.5
+          ? [
+              { f: c.body, l: c.ink },
+              { f: c.acc, l: c.out },
+            ]
+          : [
+              { f: c.acc2, l: c.out },
+              { f: c.body, l: c.ink },
+            ],
+      );
+    });
+    b.dbl(sh, c.out, c.paper, 0.05, 0.03);
+    b.dot(0.5, 0.54, 0.05, c.acc2).ring(0.5, 0.54, 0.05, c.out, 0.012);
+    g.restore();
+    return {
+      sil: [
+        disc(0.5 * w, 0.54 * h, 0.33 * w, 0.36 * h),
+        disc(0.5 * w, 0.13 * h, 0.09 * w),
+        disc(0.22 * w, 0.28 * h, 0.11 * w),
+        disc(0.78 * w, 0.28 * h, 0.11 * w),
+        disc(0.22 * w, 0.8 * h, 0.11 * w),
+        disc(0.78 * w, 0.8 * h, 0.11 * w),
+      ],
+      belly: [disc(0.5 * w, 0.54 * h, 0.27 * w, 0.305 * h)],
+      pad: 0.02,
+    };
+  },
+};
+
+/** Parrot-like bird. Window: the wing. */
+MB.bird = {
+  sizes: [
+    [1, 1],
+    [2, 2],
+  ],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g, w > 1 ? 0.58 : 1);
+    g.save();
+    g.scale(w, h);
+    for (let i = 0; i < 7; i++) {
+      const a = -0.62 + i * 0.16,
+        p = petal(0.6, 0.58, a, 0.04, 0.42 - Math.abs(i - 2.5) * 0.022, 0.055, 0.74);
+      b.fill(p, [c.acc, c.acc2, c.paper][i % 3]).line(p, c.out, 0.013);
+      for (let k = 0; k < 4; k++) b.seg(...p.T(0.16 + k * 0.045, -0.016), ...p.T(0.16 + k * 0.045, 0.016), c.out, 0.008);
+      const e = p.T(0.35 - Math.abs(i - 2.5) * 0.022, 0);
+      b.dot(...e, 0.017, c.out).dot(...e, 0.009, c.paper);
+    }
+    for (const x of [0.4, 0.5]) {
+      b.seg(x, 0.78, x - 0.02, 0.92, c.gl, 0.02);
+      for (const o of [-0.06, 0, 0.05]) b.seg(x - 0.02, 0.91, x - 0.02 + o, 0.955, c.gl, 0.014);
+    }
+    const body = shape([
+      [0.15, 0.3],
+      [0.19, 0.17],
+      [0.31, 0.11],
+      [0.42, 0.19],
+      [0.43, 0.33],
+      [0.54, 0.4],
+      [0.72, 0.5],
+      [0.77, 0.6],
+      [0.64, 0.76],
+      [0.45, 0.83],
+      [0.27, 0.76],
+      [0.18, 0.6],
+      [0.19, 0.43],
+    ]);
+    const beak = shape([
+      [0.2, 0.18, 1],
+      [0.05, 0.25],
+      [0.06, 0.36, 1],
+      [0.12, 0.31],
+      [0.18, 0.32, 1],
+    ]);
+    b.fill(beak, c.acc).line(beak, c.out, 0.014);
+    b.fill(body, c.body);
+    b.clip(body, () => {
+      const cap = shape([
+        [0.05, 0.05],
+        [0.5, 0.05],
+        [0.45, 0.17],
+        [0.32, 0.15],
+        [0.22, 0.2],
+        [0.1, 0.2],
+      ]);
+      b.fill(cap, c.acc2).line(cap, c.out, 0.012);
+      g.save();
+      g.translate(0.3, 0.62);
+      g.rotate(Math.PI / 2 - 0.35);
+      scales(b, -0.32, -0.42, 0.34, 0.42, 0.06, c.ink, 0.0085);
+      g.restore();
+      const col = [
+        [0.1, 0.38],
+        [0.3, 0.45],
+        [0.5, 0.34],
+      ];
+      b.line(shape(col, false), c.out, 0.075).line(shape(col, false), c.acc, 0.055).dots(shape(col, false), c.out, 0.02, 0.042);
+    });
+    b.dbl(body, c.out, c.paper, 0.044, 0.026);
+    const wing = shape([
+      [0.33, 0.52],
+      [0.48, 0.46],
+      [0.66, 0.53],
+      [0.76, 0.63, 1],
+      [0.6, 0.71],
+      [0.42, 0.72],
+      [0.32, 0.64],
+    ]);
+    b.fill(wing, c.acc2)
+      .line(wing, c.out, 0.06)
+      .line(wing, c.paper, 0.042)
+      .dots(wing, c.out, 0.02, 0.034)
+      .line(wing, c.out, 0.008);
+    b.clip(wing, () => {
+      for (let i = 0; i < 9; i++)
+        b.curve(
+          [
+            [0.38 + i * 0.042, 0.46],
+            [0.42 + i * 0.042, 0.59],
+            [0.37 + i * 0.042, 0.74],
+          ],
+          c.out,
+          0.009,
+        );
+      rosette(b, 0.46, 0.59, 0.07, 7, 1, c, [{ f: c.acc, l: c.out }]);
+      b.dot(0.46, 0.59, 0.02, c.out);
+    });
+    beadEye(b, 0.285, 0.24, 0.05, c);
+    for (const o of [-0.45, 0, 0.45]) {
+      const x = 0.32 + Math.sin(o) * 0.1,
+        y = 0.115 - Math.cos(o) * 0.085;
+      b.seg(0.32, 0.1, x, y, c.gl, 0.011).dot(x, y, 0.017, c.acc);
+    }
+    g.restore();
+    const tail = shape([
+        [0.6, 0.5],
+        [0.92, 0.28],
+        [0.99, 0.5],
+        [0.95, 0.75],
+        [0.64, 0.7],
+      ]),
+      legs = shape([
+        [0.33, 0.78, 1],
+        [0.55, 0.78, 1],
+        [0.55, 0.97, 1],
+        [0.33, 0.97, 1],
+      ]);
+    return {
+      sil: [body, beak, tail, legs].map(s => ({ p: pathOf(s.pts, w, h) })),
+      belly: [{ p: pathOf(wing.pts, w, h, 0.84) }],
+      pad: 0.035,
+    };
+  },
+};
+
+/** Mithila woman in profile, holding a lotus. Window: a panel of her sari, with a ticked rim. */
+MB.woman = {
+  sizes: [[2, 3]],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g),
+      skin = c.paper,
+      kind = Math.floor(r() * 3);
+    const sari = shape([
+      [1.06, 0.16],
+      [1.38, 0.26],
+      [1.55, 0.62],
+      [1.62, 1.1],
+      [1.72, 1.7],
+      [1.84, 2.4],
+      [1.88, 2.8, 1],
+      [0.52, 2.8, 1],
+      [0.62, 2.3],
+      [0.74, 1.85],
+      [0.78, 1.5],
+      [0.84, 1.2],
+      [0.96, 1.02],
+      [1.0, 0.8],
+      [0.98, 0.5],
+      [0.86, 0.3],
+    ]);
+    for (const x of [0.6, 0.98]) {
+      const f = shape([
+        [x + 0.34, 2.7, 1],
+        [x + 0.06, 2.76],
+        [x - 0.1, 2.88],
+        [x - 0.08, 2.93, 1],
+        [x + 0.36, 2.93, 1],
+      ]);
+      b.fill(f, skin).line(f, c.out, 0.014);
+      b.seg(x - 0.04, 2.905, x + 0.33, 2.905, c.acc2, 0.02);
+    }
+    // arm raised with a lotus, coming out from under the veil
+    const stem = shape(
+      [
+        [0.4, 1.4],
+        [0.33, 1.08],
+        [0.4, 0.62],
+      ],
+      false,
+    );
+    b.line(stem, c.gl, 0.035).line(stem, c.acc2, 0.018);
+    leaf(b, 0.345, 1.12, -2.5, 0.2, 0.07, c.acc2, c, false);
+    for (let i = -3; i <= 3; i++) {
+      const j = 3 - Math.abs(i),
+        p = petal(0.4, 0.7, -Math.PI / 2 + i * 0.36, 0, 0.32 + j * 0.02, 0.1, 0.6);
+      b.fill(p, i % 2 ? c.acc2 : c.acc).line(p, c.out, 0.014);
+      for (const o of [-0.02, 0, 0.02]) b.seg(...p.T(0.14, o), ...p.T(0.26, o * 0.6), c.out, 0.008);
+    }
+    const al = t =>
+        t < 0.5 ? bez([1.2, 1.3], [0.95, 1.62], [0.68, 1.68])(t * 2) : bez([0.68, 1.68], [0.48, 1.7], [0.41, 1.4])(t * 2 - 1),
+      arm = ribbon(al, t => lerp(0.2, 0.1, t), 22);
+    b.fill(arm, skin).line(arm, c.out, 0.018);
+    b.clip(arm, () => {
+      for (let k = 0; k < 6; k++) {
+        const p = al(0.8 + k * 0.028),
+          q = al(0.81 + k * 0.028),
+          a = Math.atan2(q[1] - p[1], q[0] - p[0]) + Math.PI / 2;
+        b.seg(
+          p[0] - Math.cos(a) * 0.1,
+          p[1] - Math.sin(a) * 0.1,
+          p[0] + Math.cos(a) * 0.1,
+          p[1] + Math.sin(a) * 0.1,
+          [c.acc, c.out, c.body][k % 3],
+          0.02,
+        );
+      }
+    });
+    const hand = disc(0.41, 1.37, 0.07, 0.085);
+    b.fill(hand, skin).line(hand, c.out, 0.014);
+    for (let k = 0; k < 3; k++) b.seg(0.375, 1.34 + k * 0.032, 0.43, 1.335 + k * 0.032, c.out, 0.009);
+    b.dot(0.445, 1.4, 0.02, c.acc2);
+    const face = shape([
+      [0.94, 0.26],
+      [0.76, 0.34],
+      [0.68, 0.48],
+      [0.655, 0.58],
+      [0.54, 0.745, 1],
+      [0.645, 0.775],
+      [0.6, 0.84],
+      [0.645, 0.88],
+      [0.615, 0.935],
+      [0.68, 1.04],
+      [0.84, 1.06],
+      [0.92, 1.24],
+      [1.2, 1.2],
+      [1.2, 0.5],
+    ]);
+    b.fill(face, skin).line(face, c.out, 0.02);
+    const hair = shape([
+      [0.93, 0.24],
+      [0.72, 0.37],
+      [0.68, 0.47],
+      [0.86, 0.42],
+      [1.0, 0.62],
+      [1.1, 0.9],
+      [1.3, 0.8],
+      [1.3, 0.3],
+    ]);
+    b.fill(hair, c.out);
+    b.fill(sari, c.body);
+    b.clip(sari, () => {
+      for (let y = 0.2, j = 0; y < 2.7; y += 0.13, j++)
+        for (let x = 0.5 + (j % 2) * 0.075; x < 1.95; x += 0.15) {
+          if (kind === 0)
+            for (let q = 0; q < 4; q++) {
+              const a = (q * Math.PI) / 2 + Math.PI / 4;
+              b.dot(x + Math.cos(a) * 0.019, y + Math.sin(a) * 0.019, 0.0095, c.ink);
+            }
+          else if (kind === 1) {
+            b.ring(x, y, 0.03, c.ink, 0.009).dot(x, y, 0.012, c.acc);
+          } else {
+            for (let q = 0; q < 5; q++) {
+              const a = (q * TAU) / 5;
+              b.dot(x + Math.cos(a) * 0.022, y + Math.sin(a) * 0.022, 0.012, j % 2 ? c.acc : c.ink);
+            }
+            b.dot(x, y, 0.009, c.acc2);
+          }
+        }
+      const hem = shape(
+        [
+          [0.4, 2.62],
+          [1.2, 2.66],
+          [2, 2.62],
+        ],
+        false,
+      );
+      b.line(hem, c.out, 0.2)
+        .line(hem, c.acc, 0.175)
+        .line(hem, c.out, 0.11, [0.012, 0.05], 'butt')
+        .line(hem, c.acc2, 0.06)
+        .dots(hem, c.out, 0.026, 0.06);
+    });
+    b.line(sari, c.out, 0.115)
+      .line(sari, c.acc, 0.09)
+      .line(sari, c.out, 0.045)
+      .line(sari, c.paper, 0.03)
+      .dots(sari, c.out, 0.018, 0.045);
+    const win = shape([
+      [1.2, 1.36],
+      [1.44, 1.42],
+      [1.52, 1.8],
+      [1.6, 2.2],
+      [1.54, 2.42],
+      [1.2, 2.47],
+      [0.84, 2.4],
+      [0.84, 2.15],
+      [0.96, 1.78],
+      [1.04, 1.5],
+    ]);
+    b.fill(win, c.body).dbl(win, c.out, c.paper, 0.042, 0.026);
+    b.clip(win, () => {
+      for (let k = 0; k < 10; k++)
+        for (let i = 0; i < 9; i++)
+          rosette(b, 0.8 + i * 0.13 + (k % 2) * 0.065, 1.36 + k * 0.125, 0.055, 6, 1, c, [
+            { f: k % 2 ? c.acc : c.paper, l: c.out },
+          ]);
+    });
+    almond(b, 0.775, 0.56, 0.118, -1, c);
+    b.dot(0.735, 0.4, 0.026, c.acc2).ring(0.735, 0.4, 0.026, c.out, 0.008);
+    b.curve(
+      [
+        [0.625, 0.865],
+        [0.68, 0.873],
+        [0.73, 0.85],
+      ],
+      c.out,
+      0.012,
+    );
+    b.ring(0.615, 0.775, 0.03, c.out, 0.011).dot(0.645, 0.775, 0.014, c.acc);
+    const chk = disc(0.82, 0.82, 0.05);
+    b.dots(chk, c.acc2, 0.016, 0.032).dot(0.82, 0.82, 0.018, c.acc2);
+    b.dot(0.97, 0.8, 0.085, c.out).dot(0.97, 0.8, 0.068, c.acc).dot(0.97, 0.8, 0.04, c.out).dot(0.97, 0.8, 0.022, c.paper);
+    for (let i = -1; i <= 1; i++)
+      b.dot(0.97 + i * 0.045, 0.905 - Math.abs(i) * 0.012, 0.02, c.out).dot(
+        0.97 + i * 0.045,
+        0.905 - Math.abs(i) * 0.012,
+        0.011,
+        c.acc,
+      );
+    for (let k = 0; k < 3; k++) {
+      const nk = shape(
+        [
+          [0.76 + k * 0.03, 1.05 + k * 0.045],
+          [0.83 + k * 0.015, 1.085 + k * 0.045],
+          [0.9, 1.08 + k * 0.045],
+        ],
+        false,
+      );
+      b.dots(nk, k % 2 ? c.out : c.acc2, 0.03, 0.038);
+    }
+    return {
+      sil: [
+        sari,
+        face,
+        arm,
+        disc(0.4, 0.56, 0.28, 0.28),
+        disc(0.38, 1.0, 0.06, 0.4),
+        shape([
+          [0.48, 2.7, 1],
+          [1.4, 2.7, 1],
+          [1.4, 2.95, 1],
+          [0.48, 2.95, 1],
+        ]),
+      ],
+      belly: [win],
+      rim: 'dbl',
+      pad: 0.075,
+    };
+  },
+};
+
+/** Snake. The only figure with no window. */
+MB.snake = {
+  sizes: [[3, 1]],
+  draw(g, w, h, r, c) {
+    const b = new Brush(g),
+      line = t => [0.42 + t * 2.4, 0.5 + Math.sin(t * TAU * 1.5 + 0.4) * 0.27 * (1 - 0.3 * t)],
+      wid = t => lerp(0.28, 0.03, Math.pow(t, 2.2)),
+      s = ribbon(line, wid, 44);
+    b.fill(s, c.body);
+    b.clip(s, () => {
+      for (let i = 2; i < 44; i++) {
+        const t = i / 46,
+          p = line(t),
+          q = line(t + 0.01),
+          a = Math.atan2(q[1] - p[1], q[0] - p[0]),
+          k = wid(t) / 2;
+        b.line(
+          (() => {
+            const z = new Path2D();
+            z.moveTo(p[0] - Math.sin(a) * k, p[1] + Math.cos(a) * k);
+            z.quadraticCurveTo(
+              p[0] + Math.cos(a) * 0.06,
+              p[1] + Math.sin(a) * 0.06,
+              p[0] + Math.sin(a) * k,
+              p[1] - Math.cos(a) * k,
+            );
+            return z;
+          })(),
+          i % 3 ? c.ink : c.acc,
+          i % 3 ? 0.01 : 0.03,
+        );
+      }
+    });
+    b.dbl(s, c.out, c.paper, 0.045, 0.026);
+    const hx = line(0.012),
+      head = shape([
+        [hx[0] + 0.12, hx[1] - 0.13],
+        [hx[0] - 0.06, hx[1] - 0.16],
+        [hx[0] - 0.28, hx[1] - 0.04],
+        [hx[0] - 0.27, hx[1] + 0.06],
+        [hx[0] - 0.06, hx[1] + 0.15],
+        [hx[0] + 0.12, hx[1] + 0.16],
+        [hx[0] + 0.17, hx[1]],
+      ]);
+    b.curve(
+      [
+        [hx[0] - 0.28, hx[1] + 0.02],
+        [hx[0] - 0.36, hx[1]],
+        [hx[0] - 0.4, hx[1] - 0.05],
+      ],
+      c.gl,
+      0.016,
+    );
+    b.fill(head, c.acc2).dbl(head, c.out, c.paper, 0.04, 0.026);
+    beadEye(b, hx[0] - 0.1, hx[1] - 0.02, 0.06, c);
+    return { sil: [s, head], belly: [], pad: 0.06 };
+  },
+};
+
+// ---- Filler: Madhubani leaves no empty ground ----
+/** Filler: a stem with paired leaves. */
+function sprig(b, x, y, R, a, f, f2, c) {
+  const T = (u, v) => [x + Math.cos(a) * u - Math.sin(a) * v, y + Math.sin(a) * u + Math.cos(a) * v],
+    st = [T(-R, 0), T(-R * 0.3, R * 0.08), T(R * 0.4, 0)];
+  b.curve(st, c.gl, Math.min(0.016, R * 0.1));
+  for (let i = 0; i < 4; i++)
+    for (const s of [-1, 1]) {
+      const u = -R * 0.72 + i * R * 0.34,
+        p = T(u, 0);
+      leaf(b, p[0], p[1], a + s * 0.95, R * (0.62 - i * 0.07), R * 0.2, i % 2 ? f2 : f, c, R > 0.13);
+    }
+  leaf(b, ...T(R * 0.3, 0), a, R * 0.68, R * 0.24, f, c, R > 0.13);
+}
+/** Filler: a half-open lotus. */
+function bud(b, x, y, R, a, f, f2, c) {
+  // half-open lotus
+  const bx = x - Math.cos(a) * R * 0.7,
+    by = y - Math.sin(a) * R * 0.7;
+  b.seg(bx - Math.cos(a) * R * 0.3, by - Math.sin(a) * R * 0.3, bx, by, c.gl, Math.min(0.016, R * 0.14));
+  for (const i of R > 0.1 ? [-3, 3, -2, 2, -1, 1, 0] : [-2, 2, -1, 1, 0]) {
+    const p = petal(bx, by, a + i * (R > 0.1 ? 0.36 : 0.5), 0, R * (1.62 - Math.abs(i) * 0.16), R * 0.36, 0.62);
+    b.fill(p, i % 2 ? f2 : f).line(p, c.out, Math.min(0.012, R * 0.1));
+    if (R > 0.1) b.seg(...p.T(R * 0.7, 0), ...p.T(R * 1.2, 0), c.out, 0.008);
+  }
+}
+/**
+ * One piece of filler in a free circle of radius R at x,y. What it is depends on how much room there is:
+ * rosettes and sprigs in big gaps, then buds, three-leaf sprays, ringed dots, and single dots in the smallest.
+ */
+function filler(b, x, y, R, r, c) {
+  const k = r(),
+    F = [c.body, c.acc, c.acc2],
+    f = pick(r, F),
+    f2 = pick(
+      r,
+      F.filter(v => v !== f),
+    ),
+    a = r() * TAU;
+  if (R > 0.06 && k < 0.36) {
+    rosette(b, x, y, R * 0.97, pick(r, R > 0.12 ? [8, 9, 10] : [6, 7]), R > 0.12 ? 2 : 1, c, [
+      { f, l: f === c.body ? c.ink : c.out },
+      { f: f2, l: f2 === c.body ? c.ink : c.out },
+    ]);
+    b.dot(x, y, R * 0.27, c.out)
+      .dot(x, y, R * 0.19, c.paper)
+      .dot(x, y, R * 0.08, c.out);
+  } else if (R > 0.1 && k < 0.72) sprig(b, x, y, R, a, f, f2, c);
+  else if (R > 0.06) bud(b, x, y, R, a, f, f2, c);
+  else if (R > 0.038) {
+    for (const o of [-0.75, 0, 0.75])
+      leaf(b, x - Math.cos(a) * R * 0.9, y - Math.sin(a) * R * 0.9, a + o, R * (o ? 1.5 : 1.9), R * 0.5, o ? f : f2, c, false);
+  } else if (R > 0.024) b.dot(x, y, R * 0.8, c.out).dot(x, y, R * 0.55, f);
+  else b.dot(x, y, 0.012, c.gl);
+}
+/** Filler sizes, tried from largest to smallest. Order matters: big gaps must be used up first. */
+const RADII = [0.26, 0.21, 0.17, 0.14, 0.115, 0.09, 0.07, 0.054, 0.042, 0.03, 0.021];
+// ---- Palettes: dark figures on light ground, and light figures on dark ground. Each world inside flips. ----
+// Every ground colour must also exist as a body colour in the OTHER theme. Zooming out relies on it: the scene you are
+// in has to be able to turn out to be the inside of some figure's body.
+// Contrast is carried by lightness, never by red against green, so it reads for colour-blind viewers too.
+const K = '#19141f',
+  CR = '#f8ecd2';
+const MB_DAY = {
+  grounds: ['#f5e4c0'],
+  sets: [
+    { body: '#232f70', acc: '#f0a92c', acc2: '#d9462f' },
+    { body: '#b8301c', acc: '#f3b02e', acc2: '#2b7f86' },
+    { body: '#0f5352', acc: '#ef7f4a', acc2: '#f3c04a' },
+    { body: '#5a1f4d', acc: '#f4b13a', acc2: '#e5674b' },
+    { body: '#7a1f2b', acc: '#f6d9a0', acc2: '#ef8a3c' },
+    { body: '#1d4f7a', acc: '#f4a27c', acc2: '#f3c04a' },
+  ].map(s => ({ out: K, paper: CR, ink: CR, gl: K, vein: CR, ...s })),
+};
+const MB_NIGHT = {
+  grounds: ['#232f70', '#0f5352', '#5a1f4d', '#1d4f7a'],
+  sets: [
+    { body: '#f6dca0', acc: '#d9462f', acc2: '#3f8f9c' },
+    { body: '#f2b134', acc: '#c5371f', acc2: '#f8ecd2' },
+    { body: '#f3a184', acc: '#f8ecd2', acc2: '#e8a52b' },
+    { body: '#f5e4c0', acc: '#ef7f4a', acc2: '#f0b43a' },
+    { body: '#f3c98b', acc: '#1f6f6b', acc2: '#d9462f' },
+    { body: '#a9d3c4', acc: '#f3b02e', acc2: '#d9462f' },
+  ].map(s => ({ out: K, paper: CR, ink: K, gl: CR, vein: K, ...s })),
+};
+
+/*
+ * Patches: how figures are packed together.
+ *
+ * The plane is cut into patches of 6 x 6 units. A patch is filled with figures of different sizes, then every gap is
+ * filled with flowers, leaves and dots. There are 640 ready-made patch designs. Which one goes where, and in which
+ * colours, is decided by a hash of the world's id and the patch's position, so any spot can be worked out on its own,
+ * in any order, on any thread, and always comes out the same.
+ */
+/**
+ * B = patch size in units. RATIO = how much finer a child world is. STEP = one zoom step (three steps make a factor of 7).
+ * GR = grid cells per unit in the lookup grids. DESIGNS = number of ready-made patches. VARIANTS = versions of each figure.
+ */
+const B = 6,
+  RATIO = 7,
+  STEP = Math.cbrt(RATIO),
+  GR = 24,
+  DESIGNS = 640,
+  VARIANTS = 8;
+/** Turn any list of whole numbers into one well-mixed 32-bit number. All variety comes from here. */
+const hash = (...v) => {
+  let h = 0x9e3779b9;
+  for (const x of v) {
+    h = Math.imul(h ^ (x | 0), 0x85ebca6b);
+    h ^= h >>> 13;
+    h = Math.imul(h, 0xc2b2ae35);
+    h ^= h >>> 16;
+  }
+  return h >>> 0;
+};
+/** A new off-screen canvas, in a worker or on the page. */
+const mk = (w, h) => {
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h);
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+};
+/**
+ * Its 2D context, kept in ordinary memory. Do not drop willReadFrequently: without it Chrome may put every one of
+ * thousands of small canvases on the graphics chip. See 'the black flicker' in docs/11-history-and-lessons.md.
+ */
+const pen = (c, o) => c.getContext('2d', { willReadFrequently: true, ...o });
+/** The art form in use. A second art form would be another object of this shape. */
+const ART = { figs: MB, themes: [MB_DAY, MB_NIGHT], filler };
+/**
+ * Fill a 6 x 6 patch with figures. Scans cell by cell; at each free cell picks among the figures that fit, favouring
+ * large ones and those not used yet in this patch.
+ * @returns list of {k: figure name, x, y, w, h, flip, v: variant, col: colour choice}
+ */
+function pack(art, r) {
+  const G = Array.from({ length: B }, () => Array(B).fill(0)),
+    out = [],
+    used = {},
+    opts = [];
+  for (const k in art) for (const s of art[k].sizes) opts.push([k, ...s]);
+  for (let y = 0; y < B; y++)
+    for (let x = 0; x < B; x++) {
+      if (G[y][x]) continue;
+      const fit = opts.filter(([k, w, h]) => {
+        if (x + w > B || y + h > B) return 0;
+        for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (G[y + j][x + i]) return 0;
+        return 1;
+      });
+      const wt = fit.map(([k, w, h]) => Math.pow(w * h, 0.95) / (1 + 9 * (used[k] || 0)));
+      let t = r() * wt.reduce((a, b) => a + b, 0),
+        i = 0;
+      while ((t -= wt[i]) > 0 && i < fit.length - 1) i++;
+      const [k, w, h] = fit[i];
+      used[k] = (used[k] || 0) + 1;
+      for (let j = 0; j < h; j++) for (let q = 0; q < w; q++) G[y + j][x + q] = 1;
+      out.push({ k, x, y, w, h, flip: r() < 0.5, v: (r() * VARIANTS) | 0, col: (r() * 97) | 0 });
+    }
+  return out;
+}
+const metas = {};
+/**
+ * Facts about a figure at one size, worked out once and kept: small grids (24 cells per unit) instead of real paths,
+ * because testing thousands of points against real paths took 13 seconds a frame.
+ *   sil   1 where the figure is solid     win   1 inside its window (slightly enlarged)
+ *   deep  distance to the window's edge, from inside, 0 outside
+ *   spot  [x, y, radius] of the roomiest place in the window: where a dive aims
+ */
+function meta(k, w, h) {
+  // outline and window of a figure as small lookup grids
+  const key = k + w + h;
+  if (metas[key]) return metas[key];
+  const W = w * GR,
+    H = h * GR,
+    g = pen(mk(W, H)),
+    m = ART.figs[k].draw(pen(mk(1, 1)), w, h, rng(1), ART.themes[0].sets[0]);
+  const grab = (paths, pad) => {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.scale(GR, GR);
+    g.lineWidth = 2 * pad;
+    g.lineJoin = 'round';
+    for (const p of paths) {
+      g.fill(p.p || p);
+      g.stroke(p.p || p);
+    }
+    const d = g.getImageData(0, 0, W, H).data,
+      a = new Uint8Array(W * H);
+    for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] > 100 ? 1 : 0;
+    return a;
+  };
+  const M = (metas[key] = {
+    W,
+    H,
+    sil: grab(m.sil, m.pad),
+    win: grab(m.belly, 0.05),
+    belly: m.belly,
+    rim: m.rim,
+    top: !!m.top,
+    spot: null,
+    deep: null,
+  });
+  {
+    const inn = grab(m.belly, 0),
+      D = (M.deep = new Float32Array(W * H)),
+      s = 1 / GR; // distance to the window's edge, from inside
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const i = y * W + x;
+        D[i] = !inn[i]
+          ? 0
+          : Math.min(
+              x ? D[i - 1] + s : s,
+              y ? D[i - W] + s : s,
+              x && y ? D[i - W - 1] + s * 1.41 : s,
+              y && x < W - 1 ? D[i - W + 1] + s * 1.41 : s,
+            );
+      }
+    for (let y = H - 1; y >= 0; y--)
+      for (let x = W - 1; x >= 0; x--) {
+        const i = y * W + x;
+        if (D[i])
+          D[i] = Math.min(
+            D[i],
+            x < W - 1 ? D[i + 1] + s : s,
+            y < H - 1 ? D[i + W] + s : s,
+            x < W - 1 && y < H - 1 ? D[i + W + 1] + s * 1.41 : s,
+            y < H - 1 && x ? D[i + W - 1] + s * 1.41 : s,
+          );
+      }
+  }
+  let bi = 0;
+  for (let i = 0; i < M.deep.length; i++) if (M.deep[i] > M.deep[bi]) bi = i;
+  if (M.deep[bi]) M.spot = [((bi % W) + 0.5) / GR, (((bi / W) | 0) + 0.5) / GR, M.deep[bi]];
+  return M;
+}
+const designs = [];
+/**
+ * Patch design number n: its figures, and the filler circles between them.
+ * The gaps come from a distance map: for every grid cell, how far is the nearest solid thing? A circle fits wherever
+ * that distance is larger than its radius. After each circle the map is updated around it.
+ * fill is a flat Float32Array, 6 numbers each: x, y, radius, radius index, variant, colour choice.
+ */
+function design(n) {
+  // a 6 x 6 patch: figures, then the free circles between them
+  if (designs[n]) return designs[n];
+  const r = rng(hash(n, 77)),
+    items = pack(ART.figs, r),
+    N = B * GR,
+    D = new Float32Array(N * N).fill(9),
+    s = 1 / GR,
+    q = s * Math.SQRT2;
+  for (const o of items) {
+    const m = (o.meta = meta(o.k, o.w, o.h));
+    for (let y = 0; y < m.H; y++)
+      for (let x = 0; x < m.W; x++) if (m.sil[y * m.W + (o.flip ? m.W - 1 - x : x)]) D[(o.y * GR + y) * N + o.x * GR + x] = 0;
+  }
+  for (let y = 0; y < N; y++)
+    for (let x = 0; x < N; x++) {
+      const i = y * N + x;
+      if (x) D[i] = Math.min(D[i], D[i - 1] + s);
+      if (y) {
+        D[i] = Math.min(D[i], D[i - N] + s);
+        if (x) D[i] = Math.min(D[i], D[i - N - 1] + q);
+        if (x < N - 1) D[i] = Math.min(D[i], D[i - N + 1] + q);
+      }
+    }
+  for (let y = N - 1; y >= 0; y--)
+    for (let x = N - 1; x >= 0; x--) {
+      const i = y * N + x;
+      if (x < N - 1) D[i] = Math.min(D[i], D[i + 1] + s);
+      if (y < N - 1) {
+        D[i] = Math.min(D[i], D[i + N] + s);
+        if (x < N - 1) D[i] = Math.min(D[i], D[i + N + 1] + q);
+        if (x) D[i] = Math.min(D[i], D[i + N - 1] + q);
+      }
+    }
+  const fill = [];
+  RADII.forEach((R, ri) => {
+    const tries = Math.min(9000, (3 * B * B) / (R * R)) | 0;
+    for (let t = 0; t < tries; t++) {
+      const x = R + r() * (B - 2 * R),
+        y = R + r() * (B - 2 * R);
+      if (D[((y * GR) | 0) * N + ((x * GR) | 0)] < R + 0.012) continue;
+      fill.push(x, y, R, ri, (r() * 20) | 0, (r() * 97) | 0);
+      const e = R + 0.3,
+        x0 = Math.max(0, ((x - e) * GR) | 0),
+        x1 = Math.min(N - 1, ((x + e) * GR) | 0),
+        y0 = Math.max(0, ((y - e) * GR) | 0),
+        y1 = Math.min(N - 1, ((y + e) * GR) | 0);
+      for (let j = y0; j <= y1; j++)
+        for (let i = x0; i <= x1; i++) {
+          const d = Math.hypot((i + 0.5) / GR - x, (j + 0.5) / GR - y) - R;
+          if (d < D[j * N + i]) D[j * N + i] = Math.max(0, d);
+        }
+    }
+  });
+  return (designs[n] = { items, fill: Float32Array.from(fill) });
+}
+/** A design in a form that can be sent between threads. */
+const exportDesign = n => {
+  const D = design(n);
+  return { n, items: D.items.map(({ meta, ...o }) => o), fill: D.fill };
+};
+/** Accept a design made by another thread. */
+const importDesign = d => {
+  if (!designs[d.n]) {
+    for (const o of d.items) o.meta = meta(o.k, o.w, o.h);
+    designs[d.n] = { items: d.items, fill: d.fill };
+  }
+};
+
+/*
+ * Worlds: how pictures live inside pictures.
+ *
+ * A world is one plane of patches on one ground colour. It is described by a small "spec" object:
+ *   { id, ground }             a normal world. Everything in it follows from id.
+ *   { id, ground, special }    a world made while zooming out: one of its figures holds the world you came from
+ *   { id, ground: null, dust } dust: a world 343 times finer lying on the plain areas of another world
+ *
+ * THE RULE: a child world exists only inside its figure's window. Nothing is ever faded out, moved or swapped as you
+ * zoom. Zooming only changes scale. An earlier version broke this rule and felt fake at once; see docs/11.
+ */
+/** DUST = how much finer dust is (7 x 7 x 7). lum = lightness of a #rrggbb colour, 0..1. apart = how different two colours are. */
+const DUST = 343,
+  lum = h => {
+    const n = parseInt(h.slice(1), 16);
+    return (0.3 * (n >> 16) + 0.59 * ((n >> 8) & 255) + 0.11 * (n & 255)) / 255;
+  },
+  apart = (a, b) => {
+    const x = parseInt(a.slice(1), 16),
+      y = parseInt(b.slice(1), 16);
+    return Math.abs((x >> 16) - (y >> 16)) + Math.abs(((x >> 8) & 255) - ((y >> 8) & 255)) + Math.abs((x & 255) - (y & 255));
+  };
+/** Which theme suits a ground colour: 0 = day (dark figures), 1 = night (light figures). */
+const dayOf = ground => (lum(ground) > 0.56 ? 0 : 1); // light ground: dark figures. dark ground: light figures.
+/** Colour set number n for this ground, skipping any whose body would vanish into it. */
+const setOf = (ground, n) => {
+  const S = ART.themes[dayOf(ground)].sets;
+  for (let i = 0; i < S.length; i++) if (apart(S[(n + i) % S.length].body, ground) > 60) return (n + i) % S.length;
+  return 0;
+};
+/** Everything about a patch follows from this number. */
+const patchHash = (W, bx, by) => hash(W.id, bx, by);
+/**
+ * Call fn for every patch that touches the rectangle x0,y0..x1,y1 of world W.
+ * Odd rows are shifted by half a patch, like bricks, so the grid does not show.
+ * fn(design, X, Y, hash, bx, by, special) - X,Y is the patch's corner; special is set only on the one patch that holds the
+ * world you zoomed out from.
+ */
+function eachPatch(W, x0, y0, x1, y1, fn) {
+  for (let by = Math.floor(y0 / B); by * B < y1; by++) {
+    const off = (by & 1) * 3;
+    for (let bx = Math.floor((x0 - off) / B); bx * B + off < x1; bx++) {
+      const h = patchHash(W, bx, by),
+        sp = W.special && W.special.bx === bx && W.special.by === by ? W.special : null;
+      fn(design(sp ? sp.n : h % DESIGNS), bx * B + off, by * B, h >>> 12, bx, by, sp);
+    }
+  }
+}
+/** Id of the world inside figure i of patch bx,by. */
+const childId = (W, bx, by, i) => hash(W.id, bx, by, i, 7);
+/** 0 or 1: a nudge that keeps the tile grids of a parent and its child lined up, so tiles can be shared. */
+const parity = (S, b) => (((S * b) % 2) + 2) % 2;
+
+/*
+ * Paint: turns a world into pixels, one square tile at a time. Runs in the workers.
+ *
+ * Figures larger than 180 pixels per unit are drawn from their real curves. Smaller ones are stamped from "sprites":
+ * copies drawn once and reused.
+ */
+// ---- Sprites: small copies, drawn once and reused. The cache is capped, oldest out first. ----
+const sprites = new Map();
+let spritePx = 0;
+/** Get a small ready-made picture, painting it with paint() the first time. mip = pixels per unit. */
+function sprite(key, w, h, mip, paint) {
+  let s = sprites.get(key);
+  if (s) return s;
+  const pad = 0.08,
+    c = mk(Math.ceil((w + 2 * pad) * mip), Math.ceil((h + 2 * pad) * mip)),
+    g = pen(c);
+  g.scale(mip, mip);
+  g.translate(pad, pad);
+  paint(g);
+  s = { c, pad, W: c.width / mip, H: c.height / mip };
+  sprites.set(key, s);
+  spritePx += c.width * c.height;
+  while (spritePx > 1.1e7) {
+    const [k, v] = sprites.entries().next().value;
+    sprites.delete(k);
+    spritePx -= v.c.width * v.c.height;
+  }
+  return s;
+}
+/** Sprite sizes. The next size up is used and shrunk, so sprites are never blown up beyond 180 pixels per unit. */
+const mipFor = px => (px <= 12 ? 12 : px <= 24 ? 24 : px <= 48 ? 48 : px <= 96 ? 96 : 180);
+/** Marker colour for 'this is a window, not plain ground'. No palette may use it. */
+const HOLE = '#010203';
+let finest = 2; // smallest inner world worth painting, in pixels per unit (raised for quick first drafts)
+/** Limit to 0..1. */
+const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
+/**
+ * Paint world W. This calls itself for the world inside every window, and for dust, until things are too small to see.
+ * @param g canvas context
+ * @param W world spec
+ * @param u scale: pixels per unit of W
+ * @param px,py pixel position of W's point 0,0. Point x lands on pixel px + x * u.
+ * @param view [x0, y0, x1, y1] the part of W that is needed
+ * @param dpr screen pixels per CSS pixel, so 'too small to see' means the same on every screen
+ * @param win test (x, y) -> inside the parent's window? null when there is no parent to clip to
+ * @param bare true = only W's own flat shapes, windows filled with HOLE, no child worlds. Used to find plain areas.
+ * @param al opacity. Tiny detail fades in between 2 and 5.5 pixels per unit as it grows out of a speck.
+ */
+function paint(g, W, u, px, py, view, dpr, win, bare, al = 1) {
+  // Nothing of this world is in view: the tile only grazes the edge of the figure around it. Without this line the dust
+  // probe below asks for a canvas of negative size, which throws, which stops the workers.
+  if (view[2] <= view[0] || view[3] <= view[1]) return;
+  g.globalAlpha = al;
+  const [vx0, vy0, vx1, vy1] = view,
+    big = u > 180,
+    mip = mipFor(u),
+    b = new Brush(g);
+  const look = W.dust ? probe(W.dust.up, W.dust, view) : null,
+    groundAt = look ? look.at : () => W.ground;
+  const at = (x, y, s = 1) => g.setTransform(s * u, 0, 0, u, px + x * u, py + y * u);
+  eachPatch(W, vx0, vy0, vx1, vy1, (P, X, Y, h, bx, by, sp) => {
+    const cs = h % 6,
+      F = P.fill;
+    for (let n = 0; n < F.length; n += 6) {
+      const x = X + F[n],
+        y = Y + F[n + 1],
+        ri = F[n + 3],
+        R = RADII[ri],
+        v = mip > 24 ? F[n + 4] : F[n + 4] % 6,
+        e = R * 1.7;
+      if (R * u < 1) break;
+      if (x + e < vx0 || x - e > vx1 || y + e < vy0 || y - e > vy1 || (win && !win(x, y))) continue;
+      const gd = groundAt(x - R, y - R, 2 * R, 2 * R);
+      if (!gd) continue;
+      const day = dayOf(gd),
+        ci = (F[n + 5] + cs) % 6,
+        c = ART.themes[day].sets[ci];
+      if (big) {
+        at(x, y);
+        ART.filler(b, 0, 0, R, rng(hash(v, ri, 9)), c);
+      } else {
+        const q = R * 3.4,
+          s = sprite('f' + day + ri + '.' + v + '.' + ci + '.' + mip, q, q, mip, z => {
+            z.translate(q / 2, q / 2);
+            ART.filler(new Brush(z), 0, 0, R, rng(hash(v, ri, 9)), c);
+          });
+        at(x - q / 2 - s.pad, y - q / 2 - s.pad);
+        g.drawImage(s.c, 0, 0, s.W, s.H);
+      }
+    }
+    P.items.forEach((o, i) => {
+      const x = X + o.x,
+        y = Y + o.y;
+      if (x + o.w + 0.08 < vx0 || x - 0.08 > vx1 || y + o.h + 0.08 < vy0 || y - 0.08 > vy1) return;
+      if (win) {
+        let on = 0;
+        for (let a = 0; a <= 4 && !on; a++)
+          for (let d = 0; d <= 4; d++)
+            if (win(x + (o.w * a) / 4, y + (o.h * d) / 4)) {
+              on = 1;
+              break;
+            }
+        if (!on) return;
+      }
+      const gd = groundAt(x, y, o.w, o.h);
+      if (!gd) return;
+      const own = sp && sp.i === i,
+        day = dayOf(gd),
+        ci = own ? sp.ci : setOf(gd, o.col + cs),
+        c = ART.themes[day].sets[ci],
+        M = o.meta,
+        vv = big || mip > 24 ? o.v : o.v % 2;
+      const place = () => (o.flip ? at(x + o.w, y, -1) : at(x, y));
+      place();
+      let top = null,
+        belly = M.belly,
+        rim = null;
+      if (big) {
+        const m = ART.figs[o.k].draw(g, o.w, o.h, rng(hash(o.v, 3)), c);
+        top = m.top;
+        belly = m.belly;
+        rim = m.rim;
+        if (!bare) shut(b, g, belly, rim, c, top, 1);
+      } else {
+        const id = o.k + day + o.w + o.h + vv + '.' + ci + '.' + mip,
+          s = sprite(id, o.w, o.h, mip, z => {
+            const m = ART.figs[o.k].draw(z, o.w, o.h, rng(hash(vv, 3)), c);
+            shut(new Brush(z), z, m.belly, m.rim, c, m.top && (() => m.top(z)), 1);
+          });
+        g.drawImage(s.c, -s.pad, -s.pad, s.W, s.H);
+        if (M.top)
+          top = () => {
+            const t = sprite('t' + id, o.w, o.h, mip, z =>
+              ART.figs[o.k].draw(pen(mk(1, 1)), o.w, o.h, rng(hash(vv, 3)), c).top(z),
+            );
+            g.drawImage(t.c, -t.pad, -t.pad, t.W, t.H);
+          };
+      }
+      if (!belly.length) return;
+      const S = own ? sp.S : RATIO;
+      if (bare) {
+        g.fillStyle = HOLE;
+        for (const p of belly) g.fill(p.p || p);
+        if (top) top();
+        return;
+      }
+      const uk = u / S / dpr;
+      if (uk < finest) return;
+      rim = rim || M.rim;
+      g.save();
+      const p2 = new Path2D();
+      for (const p of belly) p2.addPath(p.p || p);
+      g.clip(p2);
+      g.fillStyle = c.body;
+      g.fillRect(0, 0, o.w, o.h);
+      const s0 = own ? sp.s[0] : parity(S, x),
+        s1 = own ? sp.s[1] : parity(S, y),
+        kid = own ? sp.spec : { id: childId(W, bx, by, i), ground: c.body };
+      paint(
+        g,
+        kid,
+        u / S,
+        px + x * u - (s0 * u) / S,
+        py + y * u - (s1 * u) / S,
+        [
+          (Math.max(vx0, x) - x) * S + s0,
+          (Math.max(vy0, y) - y) * S + s1,
+          (Math.min(vx1, x + o.w) - x) * S + s0,
+          (Math.min(vy1, y + o.h) - y) * S + s1,
+        ],
+        dpr,
+        (a, d) => {
+          let lx = (a - s0) / S;
+          const ly = (d - s1) / S;
+          if (lx < 0 || ly < 0 || lx >= o.w || ly >= o.h) return 0;
+          if (o.flip) lx = o.w - lx;
+          return M.win[((ly * GR) | 0) * M.W + Math.min(M.W - 1, (lx * GR) | 0)];
+        },
+        false,
+        al * clamp01((uk - 2) / 3.5),
+      );
+      g.restore();
+      g.globalAlpha = al;
+      place();
+      shut(b, g, belly, rim, c, top);
+    });
+  });
+  if (!bare && u / DUST >= 3 * dpr) {
+    const D = dustOf(W, (vx0 + vx1) / 2, (vy0 + vy1) / 2),
+      d = D.dust,
+      uu = u / DUST;
+    paint(
+      g,
+      D,
+      uu,
+      px + d.b[0] * u - d.s[0] * uu,
+      py + d.b[1] * u - d.s[1] * uu,
+      [
+        (vx0 - d.b[0]) * DUST + d.s[0],
+        (vy0 - d.b[1]) * DUST + d.s[1],
+        (vx1 - d.b[0]) * DUST + d.s[0],
+        (vy1 - d.b[1]) * DUST + d.s[1],
+      ],
+      dpr,
+      win && ((x, y) => win((x - d.s[0]) / DUST + d.b[0], (y - d.s[1]) / DUST + d.b[1])),
+      false,
+      al * clamp01((uu / dpr - 3) / 9),
+    );
+  }
+  g.globalAlpha = 1;
+}
+/** Close a figure's window: plain body colour (first = true), its rim, and whatever lies over it, like a peacock's neck. */
+function shut(b, g, belly, rim, c, top, first) {
+  if (!belly.length) return;
+  for (const p of belly) {
+    if (first) b.fill(p, c.body);
+    if (rim === 'dbl') b.dbl(p, c.out, c.paper, 0.042, 0.026);
+    else b.line(p, c.out, 0.013);
+  }
+  if (top) top();
+}
+/** The dust world lying on W near a point. Its ground is null because the ground is whatever W shows there. */
+function dustOf(W, x, y) {
+  const c = [Math.floor(x / DUST), Math.floor(y / DUST)],
+    b = c.map(v => v * DUST);
+  return { id: hash(W.id, c[0], c[1], 343), ground: null, dust: { up: W, b, s: b.map(v => parity(DUST, v)) } };
+}
+/** Probe resolution: pixels per unit of dust. Fixed, so every tile and every zoom level gives the same answer. */
+const FINE = 4;
+/**
+ * What colour lies under a piece of dust? Paints the shapes beneath it, very small, on a fixed grid.
+ * @returns {{at: Function}} at(x, y, w, h) -> '#rrggbb' if that rectangle is one plain colour, otherwise null.
+ * A dust figure is only placed where this gives a colour, so none ever straddles a line.
+ */
+function probe(W, d, view) {
+  const x0 = Math.floor(view[0] - 3.2),
+    y0 = Math.floor(view[1] - 3.2),
+    w = Math.ceil(view[2] + 3.2) - x0,
+    h = Math.ceil(view[3] + 3.2) - y0,
+    c = mk(w * FINE, h * FINE),
+    g = pen(c, { alpha: false }),
+    u = FINE * DUST;
+  const wx = (x0 - d.s[0]) / DUST + d.b[0],
+    wy = (y0 - d.s[1]) / DUST + d.b[1];
+  under(g, W, u, -wx * u, -wy * u, [wx, wy, wx + w / DUST, wy + h / DUST], c.width, c.height);
+  const px = new Uint32Array(g.getImageData(0, 0, c.width, c.height).data.buffer);
+  return {
+    at(x, y, w2, h2) {
+      const a = Math.max(0, ((x - x0) * FINE) | 0),
+        b = Math.max(0, ((y - y0) * FINE) | 0),
+        e = Math.min(c.width - 1, Math.ceil((x + w2 - x0) * FINE)),
+        f = Math.min(c.height - 1, Math.ceil((y + h2 - y0) * FINE));
+      if (e < a || f < b) return null;
+      const v = px[b * c.width + a];
+      for (let j = b; j <= f; j++) for (let i = a; i <= e; i++) if (px[j * c.width + i] !== v) return null;
+      const s = '#' + [v & 255, (v >> 8) & 255, (v >> 16) & 255].map(n => n.toString(16).padStart(2, '0')).join('');
+      return s === HOLE ? null : s;
+    },
+  };
+}
+/** Paint just the flat shapes of W: no child worlds, no dust on top. */
+function under(g, W, u, px, py, view, cw, ch) {
+  if (W.dust && !W.ground) {
+    const d = W.dust,
+      U = u * DUST;
+    under(
+      g,
+      d.up,
+      U,
+      px - d.b[0] * U + d.s[0] * u,
+      py - d.b[1] * U + d.s[1] * u,
+      view.map((v, i) => (v - d.s[i & 1]) / DUST + d.b[i & 1]),
+      cw,
+      ch,
+    );
+  } else {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = W.ground;
+    g.fillRect(0, 0, cw, ch);
+  }
+  paint(g, W, u, px, py, view, 1, null, true);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+}
+/** One reusable canvas per tile size. */
+const sheets = {};
+/**
+ * Paint one square tile. This is the only entry point the workers use.
+ * @param W world spec   @param x,y corner of the tile, in units of W   @param size side in units   @param px side in pixels
+ * @param draft true = skip tiny inner worlds for a quick first picture; the page asks again later
+ */
+function renderTile(W, x, y, size, px, dpr, draft) {
+  finest = draft ? 11 : 2;
+  const c = (sheets[px] ||= mk(px, px)),
+    g = pen(c, { alpha: false }),
+    u = px / size,
+    view = [x, y, x + size, y + size];
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (W.dust && !W.ground) {
+    const d = W.dust,
+      U = u * DUST;
+    under(
+      g,
+      d.up,
+      U,
+      -x * u + d.s[0] * u - d.b[0] * U,
+      -y * u + d.s[1] * u - d.b[1] * U,
+      view.map((v, i) => (v - d.s[i & 1]) / DUST + d.b[i & 1]),
+      px,
+      px,
+    );
+  } else {
+    g.fillStyle = W.ground;
+    g.fillRect(0, 0, px, px);
+  }
+  paint(g, W, u, -x * u, -y * u, view, dpr, null, false);
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  return c;
+}
+
+</script>
+<script>
+{
+/*
+ * Camera: where you are.
+ *
+ * You are always "in" one world N, at a point x,y, with a zoom z. Worlds are linked to the world around them (N.up), and
+ * N.ln says how: child point = S * (parent point - b) + s. Going in or out swaps N and converts the point, so numbers
+ * stay small however deep you go. That is why there is no depth limit.
+ *
+ * Zoom is counted in steps: 3 steps = a factor of 7 = one world deeper. z is relative to N; Z() is the total.
+ */
+const $ = i => document.getElementById(i),
+  view = $('view'),
+  calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** clamp: limit v to a..b. ease: smooth 0..1 ramp as x goes from a to b. */
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
+  ease = (a, b, x) => {
+    const t = clamp((x - a) / (b - a), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+/**
+ * quality = highest pixel density allowed (drops to 1 after repeated graphics failures)   losses = such failures
+ * W, H = window size in CSS pixels   dpr = pixel density in use   A = pixels per unit at zoom 0
+ * now = time of the current frame   seed = which world this is. 39599 is the chosen opening view.
+ */
+let quality = 2,
+  losses = 0,
+  W = 0,
+  H = 0,
+  dpr = 1,
+  A = 200,
+  now = performance.now(),
+  seed = 39599;
+// ---- Where we are: a world N, a point x,y in it, and a zoom z. Worlds link to the one around them ----
+// child point = S * (parent point - b) + s. Each factor of 7 is 3 zoom steps.
+/**
+ * TU, T(z) = side of a tile, in units, at zoom step z.
+ * cam = the camera. carry = other points (dive target, glide goal) that must be converted along with it.
+ * nodes = worlds visited, by key, so the same world is always the same object.
+ */
+const TU = [2, 1, 0.5],
+  T = z => TU[z % 3] / 7 ** Math.floor(z / 3),
+  cam = { N: null, x: 0, y: 0, z: 0.1 },
+  carry = new Set(),
+  nodes = new Map();
+/** unit() = CSS pixels per unit right now. Z() = total zoom since the start. */
+const unit = () => A * Math.pow(STEP, cam.z),
+  Z = () => cam.z + cam.N.zoff;
+/** The part of a world that workers need (no links upward). deep limits how many zoomed-out worlds are nested in it. */
+const spec = (N, deep = 3) => ({
+  id: N.id,
+  ground: N.ground,
+  dust: N.dust,
+  special: N.special && {
+    ...N.special,
+    node: undefined,
+    spec: deep ? spec(N.special.node, deep - 1) : { id: N.special.node.id, ground: N.special.node.ground },
+  },
+});
+/** Get or create the child world called key, linked to N. */
+const link = (N, key, make) => {
+  let k = nodes.get(key);
+  if (!k) {
+    k = make();
+    k.up = N;
+    k.key = key;
+    k.zoff = N.zoff + k.ln.dz;
+    k.depth = N.depth + 1;
+    if (nodes.size > 4000) nodes.clear();
+    nodes.set(key, k);
+  }
+  return k;
+};
+/**
+ * Every figure touching a rectangle of world N: {o: packed item, x, y, M: meta, kid(): the world in its window}.
+ */
+function figures(N, x0, y0, x1, y1) {
+  const out = [],
+    look = N.dust ? probe(N.dust.up, N.dust, [x0 - 3, y0 - 3, x1 + 3, y1 + 3]) : null;
+  eachPatch(N, x0, y0, x1, y1, (P, X, Y, h, bx, by, sp) =>
+    P.items.forEach((o, i) => {
+      const x = X + o.x,
+        y = Y + o.y;
+      if (x > x1 || y > y1 || x + o.w < x0 || y + o.h < y0) return;
+      const gd = look ? look.at(x, y, o.w, o.h) : N.ground;
+      if (!gd) return;
+      const own = sp && sp.i === i;
+      out.push({
+        o,
+        x,
+        y,
+        M: o.meta,
+        kid: () =>
+          own
+            ? sp.node
+            : link(N, N.key + '/' + childId(N, bx, by, i), () => ({
+                id: childId(N, bx, by, i),
+                ground: ART.themes[dayOf(gd)].sets[setOf(gd, o.col + (h % 6))].body,
+                ln: {
+                  S: RATIO,
+                  dz: 3,
+                  b: [x, y],
+                  s: [parity(RATIO, x), parity(RATIO, y)],
+                  k: o.k,
+                  w: o.w,
+                  h: o.h,
+                  flip: o.flip,
+                },
+              })),
+      });
+    }),
+  );
+  return out;
+}
+/** How far inside a figure's window a point is, in the figure's own units. 0 = outside. */
+const depthIn = (L, lx, ly) => {
+  if (L.flip) lx = L.w - lx;
+  const M = meta(L.k, L.w, L.h),
+    i = (lx * GR) | 0,
+    j = (ly * GR) | 0;
+  return lx < 0 || ly < 0 || i >= M.W || j >= M.H ? 0 : M.deep[j * M.W + i];
+}; // how far inside the window, 0 = outside
+/** The figure under a point of N, if any. */
+const figAt = (N, x, y) => figures(N, x, y, x + 1e-9, y + 1e-9).find(f => x < f.x + f.o.w && y < f.y + f.o.h);
+/** If a point of N is inside some figure's window: that figure, and how deep inside. */
+const inWindow = (N, x, y) => {
+  const f = figAt(N, x, y);
+  if (!f || !f.M.belly.length) return null;
+  const d = depthIn({ k: f.o.k, w: f.o.w, h: f.o.h, flip: f.o.flip }, x - f.x, y - f.y);
+  return d ? { f, d } : null;
+};
+/** Answers of plain(), kept because each one means painting a tiny picture. */
+const plainCache = new Map();
+/** Is the square of N at zoom step q around x,y one flat colour? Returns the colour, or null. Dust lives on plain areas. */
+function plain(N, x, y, q) {
+  const t = T(q),
+    i = Math.floor(x / t),
+    j = Math.floor(y / t),
+    key = N.key + '|' + q + '|' + i + '|' + j;
+  if (plainCache.has(key)) return plainCache.get(key);
+  const n = 12,
+    g = pen((plain.c ||= mk(n, n))),
+    u = n / t;
+  under(g, spec(N, 0), u, -i * n, -j * n, [i * t, j * t, i * t + t, j * t + t], n, n);
+  const p = new Uint32Array(g.getImageData(0, 0, n, n).data.buffer),
+    v = p[0],
+    c = p.every(q => q === v)
+      ? '#' + [v & 255, (v >> 8) & 255, (v >> 16) & 255].map(k => k.toString(16).padStart(2, '0')).join('')
+      : null,
+    r = c === HOLE ? null : c;
+  if (plainCache.size > 6000) plainCache.clear();
+  plainCache.set(key, r);
+  return r;
+}
+/** The plain colour around a point, tried on a coarse square first, then a finer one. */
+const plainAt = (N, x, y) => plain(N, x, y, 9) || plain(N, x, y, 12);
+/** The dust world at a point of N, as something the camera can be in. */
+function dustNode(N, x, y, c) {
+  const up = N.dust ? { id: N.id, ground: c } : spec(N, 0),
+    d = dustOf(up, x, y);
+  return link(N, N.key + '~' + d.id + (N.dust ? c : ''), () => ({
+    id: d.id,
+    ground: null,
+    dust: d.dust,
+    ln: { S: DUST, dz: 9, b: d.dust.b, s: d.dust.s, dust: true },
+  }));
+}
+/** Does the tile centred on x,y with side t lie wholly inside world N, with a little margin? */
+const inside = (N, z, x, y, t) => {
+  const L = N.ln,
+    px = (x - L.s[0]) / L.S,
+    py = (y - L.s[1]) / L.S;
+  return L.dust
+    ? z >= 3 &&
+        !!plainAt(N.up, px + L.b[0], py + L.b[1]) &&
+        Math.floor((px + L.b[0]) / DUST) * DUST === L.b[0] &&
+        Math.floor((py + L.b[1]) / DUST) * DUST === L.b[1]
+    : depthIn(L, px, py) - 1.6 / GR > (t / L.S) * 0.7072;
+};
+const addr = new Map();
+/**
+ * Many worlds can describe the same square of screen. This gives the one everybody agrees on, so a painted tile is
+ * reused when the camera moves in or out of a world. First climbs until the tile fits inside the world, then descends
+ * as far as it still fits.
+ */
+function address(N, z, i, j) {
+  const key0 = N.key + '|' + z + '|' + i + '|' + j;
+  let r = addr.get(key0);
+  if (r) return r;
+  const t0 = T(z);
+  let t = t0;
+  while (N.up && !inside(N, z, (i + 0.5) * t, (j + 0.5) * t, t)) {
+    const L = N.ln;
+    i += Math.round((L.S * L.b[0] - L.s[0]) / t);
+    j += Math.round((L.S * L.b[1] - L.s[1]) / t);
+    z += L.dz;
+    t /= L.S;
+    N = N.up;
+  }
+  for (;;) {
+    const x = (i + 0.5) * t,
+      y = (j + 0.5) * t;
+    let k = null;
+    if (z >= 3) {
+      const w = inWindow(N, x, y);
+      if (w && w.d - 1.6 / GR > t * 0.7072) {
+        k = w.f.kid();
+        if (z < k.ln.dz) k = null;
+      }
+      if (!k && !w && z >= 12) {
+        const c = plainAt(N, x, y);
+        if (c) k = dustNode(N, x, y, c);
+      }
+    }
+    if (!k) break;
+    const L = k.ln;
+    z -= L.dz;
+    t *= L.S;
+    i -= Math.round((L.S * L.b[0] - L.s[0]) / t);
+    j -= Math.round((L.S * L.b[1] - L.s[1]) / t);
+    N = k;
+  }
+  r = { N, z, i, j, t, key: N.key + '|' + z + '|' + i + '|' + j };
+  if (addr.size > 20000) addr.clear();
+  addr.set(key0, r);
+  return r;
+}
+/** Convert a point from a child world to its parent, and back. */
+const toUp = (p, L) => {
+    p.x = (p.x - L.s[0]) / L.S + L.b[0];
+    p.y = (p.y - L.s[1]) / L.S + L.b[1];
+  },
+  toKid = (p, L) => {
+    p.x = (p.x - L.b[0]) * L.S + L.s[0];
+    p.y = (p.y - L.b[1]) * L.S + L.s[1];
+  };
+/** Move the camera out to the surrounding world / into child world k. The picture does not change. */
+const rise = () => {
+    const L = cam.N.ln;
+    for (const p of [cam, ...carry]) toUp(p, L);
+    cam.z += L.dz;
+    cam.N = cam.N.up;
+  },
+  sink = k => {
+    for (const p of [cam, ...carry]) toKid(p, k.ln);
+    cam.z -= k.ln.dz;
+    cam.N = k;
+  };
+/** Keep the camera filed under the world its centre is really in: out if it left the window, in if it entered one. */
+function settleIn() {
+  for (let n = 0; n < 40; n++) {
+    const N = cam.N;
+    if (cam.z < 0) {
+      if (!N.up) surround(N);
+      rise();
+      continue;
+    }
+    if (N.up) {
+      const L = N.ln,
+        x = (cam.x - L.s[0]) / L.S,
+        y = (cam.y - L.s[1]) / L.S;
+      if (L.dust ? cam.z < 3 || !plainAt(N.up, x + L.b[0], y + L.b[1]) : !depthIn(L, x, y)) {
+        rise();
+        continue;
+      }
+    }
+    if (cam.z >= 3) {
+      const w = inWindow(N, cam.x, cam.y);
+      if (w) {
+        const k = w.f.kid();
+        if (cam.z >= k.ln.dz) {
+          sink(k);
+          continue;
+        }
+      } else if (cam.z >= 12) {
+        const c = plainAt(N, cam.x, cam.y);
+        if (c) {
+          sink(dustNode(N, cam.x, cam.y, c));
+          continue;
+        }
+      }
+    }
+    break;
+  }
+}
+// Zooming out past the outermost world: it turns out to live inside a figure too, one big enough to hold all you have seen.
+let seen = null;
+/** Remember everything seen so far in the outermost world. */
+function look() {
+  let p = { x: cam.x, y: cam.y },
+    N = cam.N,
+    u = unit(),
+    n = 0;
+  while (N.up && n++ < 2) {
+    toUp(p, N.ln);
+    u *= N.ln.S;
+    N = N.up;
+  }
+  if (N.up) return;
+  const w = W / 2 / u,
+    h = H / 2 / u;
+  if (!seen || seen.id !== N.id) seen = { id: N.id, a: p.x - w, b: p.y - h, c: p.x + w, d: p.y + h };
+  else {
+    seen.a = Math.min(seen.a, p.x - w);
+    seen.b = Math.min(seen.b, p.y - h);
+    seen.c = Math.max(seen.c, p.x + w);
+    seen.d = Math.max(seen.d, p.y + h);
+  }
+}
+/**
+ * Give the outermost world R a parent. Nothing outside R had been decided yet, so we are free to decide now: pick a
+ * figure whose window can hold everything already seen, at a ratio of 7, 49, 343 or 2401, and build the parent around it.
+ * Once made it is fixed, so zooming back in returns to exactly the same place.
+ */
+function surround(R) {
+  look();
+  const E = seen,
+    cx = (E.a + E.c) / 2,
+    cy = (E.b + E.d) / 2,
+    r = rng(hash(R.id, 91)),
+    day = dayOf(R.ground) ? 0 : 1,
+    sets = ART.themes[day].sets,
+    ci = Math.max(
+      0,
+      sets.findIndex(s => s.body === R.ground),
+    );
+  let hit = null;
+  for (const [S, dz] of [
+    [7, 3],
+    [49, 6],
+    [343, 9],
+    [2401, 12],
+  ]) {
+    const fits = [];
+    for (const [k, w, h] of [
+      ['tree', 2, 3],
+      ['turtle', 2, 2],
+      ['fish', 3, 2],
+      ['elephant', 3, 2],
+      ['lotus', 2, 2],
+      ['bird', 2, 2],
+    ]) {
+      const M = meta(k, w, h);
+      let ok = true;
+      for (let n = 0; n < 16 && ok; n++) {
+        const m = (n % 4) / 2 - 1 + 0.25,
+          e = [
+            [-1, m],
+            [1, m],
+            [m, -1],
+            [m, 1],
+          ][n >> 2];
+        for (const f of [e, [Math.sign(e[0]), Math.sign(e[1])]])
+          if (depthIn({ k, w, h }, M.spot[0] + (f[0] * (E.c - E.a)) / 2 / S, M.spot[1] + (f[1] * (E.d - E.b)) / 2 / S) < 0.03)
+            ok = false;
+      }
+      if (ok) fits.push([k, w, h, S, dz]);
+    }
+    if (fits.length) {
+      hit = pick(r, fits);
+      break;
+    }
+  }
+  const [k, w, h, S, dz] = hit || ['tree', 2, 3, 2401, 12];
+  let n = 0,
+    i = -1;
+  for (let t = 0; i < 0; t++) {
+    n = hash(R.id, t, 17) % DESIGNS;
+    i = design(n).items.findIndex(o => o.k === k && o.w === w && o.h === h && o.x > 0 && o.x + o.w < B);
+    if (t > 900) i = design(n).items.findIndex(o => o.k === k && o.w === w);
+  }
+  const o = design(n).items[i],
+    sp = o.meta.spot,
+    b = [o.x, o.y],
+    s = [cx, cy].map((c, q) => {
+      let v = Math.round(c - S * (q ? sp[1] : o.flip ? o.w - sp[0] : sp[0]));
+      if ((((S * b[q] - v) % 2) + 2) % 2) v++;
+      return v;
+    }),
+    id = hash(R.id, 77, 5);
+  const Q = {
+    id,
+    key: 'r' + id,
+    ground: ART.themes[day ? 1 : 0].grounds[hash(id, 3) % ART.themes[day ? 1 : 0].grounds.length],
+    up: null,
+    zoff: R.zoff - dz,
+    depth: R.depth - 1,
+    special: { bx: 0, by: 0, n, i, ci, S, s, node: R },
+  };
+  R.up = Q;
+  R.ln = { S, dz, b, s, k: o.k, w: o.w, h: o.h, flip: o.flip };
+  seen = null;
+  addr.clear();
+}
+/** Slide the view by dx,dy CSS pixels. */
+function move(dx, dy) {
+  const u = unit();
+  cam.x -= dx / u;
+  cam.y -= dy / u;
+  settleIn();
+}
+/** Zoom by dz steps, keeping the point under px,py (CSS pixels) still. */
+function zoomAt(dz, px, py) {
+  const u0 = unit();
+  if (dz < 0 && !cam.N.up && cam.z + dz < 0.28) surround(cam.N);
+  cam.x += (px - W / 2) / u0;
+  cam.y += (py - H / 2) / u0;
+  if (dz > 0 && cam.z + dz > 13.3) dz = Math.max(0, 13.3 - cam.z);
+  cam.z += dz;
+  const u1 = unit();
+  cam.x -= (px - W / 2) / u1;
+  cam.y -= (py - H / 2) / u1;
+  settleIn();
+}
+// A line has no inside to fall into: if you aim exactly at one, ease off to the nearer side of it.
+let nudgeN = 0;
+function easeOffLines() {
+  if (cam.z < 9.3 || nudgeN++ % 2) return;
+  const n = 15,
+    g = pen((easeOffLines.c ||= mk(n, n))),
+    u = unit(),
+    k = n / Math.max(W, H),
+    v = [cam.x - n / 2 / (u * k), cam.y - n / 2 / (u * k)];
+  under(g, spec(cam.N, 0), u * k, -v[0] * u * k, -v[1] * u * k, [v[0], v[1], v[0] + n / (u * k), v[1] + n / (u * k)], n, n);
+  const p = new Uint32Array(g.getImageData(0, 0, n, n).data.buffer);
+  if (p.every(q => q === p[0])) return;
+  const c = p[(n * n) >> 1];
+  let sx = 0,
+    sy = 0,
+    m = 0;
+  p.forEach((q, i) => {
+    if (q === c) {
+      sx += (i % n) - 7;
+      sy += ((i / n) | 0) - 7;
+      m++;
+    }
+  });
+  if (m > 3) move((-sx / m / k) * 0.07, (-sy / m / k) * 0.07);
+  dirty = true;
+}
+
+/*
+ * Screen: puts painted tiles on the page with WebGL, or a plain 2D canvas where WebGL is missing.
+ *
+ * Tiles are kept in a small set of textures that are reused, so graphics memory cannot grow. If the browser takes the
+ * graphics chip away, the canvas is hidden (you see paper, never black) and everything is repainted when it returns.
+ */
+// ---- The screen: a small, fixed set of textures that are reused, so memory cannot grow ----
+const Screen = (() => {
+  let gl = null,
+    prog,
+    uR,
+    uA,
+    ctx = null,
+    down = false;
+  const spare = [];
+  const init = () => {
+    const sh = (t, s) => {
+      const o = gl.createShader(t);
+      gl.shaderSource(o, s);
+      gl.compileShader(o);
+      return o;
+    };
+    prog = gl.createProgram();
+    gl.attachShader(
+      prog,
+      sh(
+        gl.VERTEX_SHADER,
+        'attribute vec2 p;uniform vec4 r;varying vec2 v;void main(){v=p;gl_Position=vec4(mix(r.xy,r.zw,p),0.,1.);}',
+      ),
+    );
+    gl.attachShader(
+      prog,
+      sh(
+        gl.FRAGMENT_SHADER,
+        'precision mediump float;varying vec2 v;uniform sampler2D t;uniform float a;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,a);}',
+      ),
+    );
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+    const b = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
+    const l = gl.getAttribLocation(prog, 'p');
+    gl.enableVertexAttribArray(l);
+    gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+    uR = gl.getUniformLocation(prog, 'r');
+    uA = gl.getUniformLocation(prog, 'a');
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    spare.length = 0;
+  };
+  try {
+    gl = view.getContext('webgl', { alpha: false, antialias: false, depth: false, stencil: false });
+    if (gl) init();
+  } catch {
+    gl = null;
+  }
+  if (!gl) ctx = view.getContext('2d', { alpha: false });
+  const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  return {
+    get down() {
+      return down;
+    },
+    get kind() {
+      return gl ? 'webgl' : '2d';
+    },
+    /** fn(false) when graphics are lost, fn(true) when they are back. */
+    onLost(fn) {
+      const no = e => {
+          e.preventDefault();
+          down = true;
+          view.style.visibility = 'hidden';
+          fn(false);
+        },
+        yes = () => {
+          if (gl) init();
+          down = false;
+          view.style.visibility = '';
+          fn(true);
+        };
+      for (const p of ['webgl', '']) {
+        view.addEventListener(p + 'contextlost', no);
+        view.addEventListener(p + 'contextrestored', yes);
+      }
+    },
+    load(img) {
+      // copy one painted tile into a texture, reusing an old one when possible
+      if (!gl) {
+        if (img instanceof ImageBitmap) return { img, px: img.width };
+        const c = document.createElement('canvas');
+        c.width = c.height = img.width;
+        c.getContext('2d').drawImage(img, 0, 0);
+        return { img: c, px: img.width };
+      }
+      const px = img.width,
+        i = spare.findIndex(s => s.px === px),
+        t = i >= 0 ? spare.splice(i, 1)[0] : { px, tex: gl.createTexture() };
+      gl.bindTexture(gl.TEXTURE_2D, t.tex);
+      if (i >= 0) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      else {
+        for (const [k, v] of [
+          [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
+          [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+          [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
+          [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
+        ])
+          gl.texParameteri(gl.TEXTURE_2D, k, v);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      }
+      if (img.close) img.close();
+      return t;
+    },
+    /** Give a texture back: keep up to 12 spares, delete the rest. */
+    drop(t) {
+      if (!gl) {
+        t.img.close && t.img.close();
+        return;
+      }
+      if (spare.length < 12 && pxOf.includes(t.px)) spare.push(t);
+      else gl.deleteTexture(t.tex);
+    },
+    /** Delete all spare textures (tile size has changed). */
+    trim() {
+      if (gl) {
+        for (const t of spare) gl.deleteTexture(t.tex);
+        spare.length = 0;
+      }
+    },
+    /** Start a frame filled with one colour. */
+    begin(hex) {
+      if (gl) {
+        gl.viewport(0, 0, view.width, view.height);
+        gl.clearColor(...rgb(hex), 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+      } else {
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = hex;
+        ctx.fillRect(0, 0, view.width, view.height);
+      }
+    },
+    /** Draw a tile into a rectangle of canvas pixels, with opacity a. */
+    draw(t, x0, y0, x1, y1, a) {
+      if (gl) {
+        const W2 = 2 / view.width,
+          H2 = 2 / view.height;
+        gl.bindTexture(gl.TEXTURE_2D, t.tex);
+        gl.uniform4f(uR, x0 * W2 - 1, 1 - y0 * H2, x1 * W2 - 1, 1 - y1 * H2);
+        gl.uniform1f(uA, a);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      } else {
+        ctx.globalAlpha = a;
+        ctx.drawImage(t.img, x0, y0, x1 - x0, y1 - y0);
+        ctx.globalAlpha = 1;
+      }
+    },
+    /** For tests: pretend the graphics chip failed. */
+    lose() {
+      const e = gl && gl.getExtension('WEBGL_lose_context');
+      if (e) {
+        e.loseContext();
+        setTimeout(() => e.restoreContext(), 600);
+      }
+    },
+  };
+})();
+
+/*
+ * Tiles: like a map app. The view is covered with small squares. Background workers paint them, nearest the middle
+ * first, and the page only slides and scales the finished ones. That is what keeps movement smooth.
+ */
+// ---- Tiles: small painted squares, made by workers, cached here ----
+/**
+ * tiles = finished squares by key   busy = squares being painted   queue = squares wanted, best first
+ * free, workers = idle and all workers   pxOf = tile side in pixels for the three steps   limit = most tiles kept
+ * epoch = goes up when everything is thrown away, so late results are ignored
+ * warm, done = patch designs handed out / finished   local = painter used when workers are unavailable
+ */
+const tiles = new Map(),
+  busy = new Map();
+let queue = [],
+  free = [],
+  workers = [],
+  pxOf = [],
+  limit = 90,
+  epoch = 0,
+  warm = 0,
+  done = 0,
+  local = null;
+/** The tiles covering the view at whole zoom step z (relative to the camera's world), plus margin extra around it. */
+function cover(z, margin = 0) {
+  const p = { x: cam.x, y: cam.y };
+  let N = cam.N,
+    u = unit();
+  while (z < 0) {
+    if (!N.up) return [];
+    toUp(p, N.ln);
+    u *= N.ln.S;
+    z += N.ln.dz;
+    N = N.up;
+  }
+  const t = T(z),
+    hw = W / 2 / u + margin * t,
+    hh = H / 2 / u + margin * t,
+    out = [];
+  for (let j = Math.floor((p.y - hh) / t); j * t < p.y + hh; j++)
+    for (let i = Math.floor((p.x - hw) / t); i * t < p.x + hw; i++) {
+      const r = address(N, z, i, j),
+        x0 = (i * t - p.x) * u + W / 2,
+        y0 = (j * t - p.y) * u + H / 2,
+        q = t * u;
+      out.push({
+        key: r.key,
+        r,
+        m: r.z % 3,
+        x0,
+        y0,
+        x1: x0 + q,
+        y1: y0 + q,
+        far: Math.hypot(x0 + q / 2 - W / 2, y0 + q / 2 - H / 2),
+      });
+    }
+  return out;
+}
+/** What a worker needs to paint tile t. */
+const job = t => ({
+  epoch,
+  key: t.key,
+  W: spec(t.r.N),
+  x: t.r.i * t.r.t,
+  y: t.r.j * t.r.t,
+  size: t.r.t,
+  px: pxOf[t.m],
+  dpr,
+  draft: warm < DESIGNS && !local,
+});
+/** Finished tiles waiting to be uploaded, at most 3 a frame, so uploads never cause a stutter. */
+const inbox = [];
+/** Do we have a tile good enough to keep? Drafts stop counting once all patch designs are ready. */
+const have = k => {
+  const t = tiles.get(k);
+  return t && !(t.draft && done >= DESIGNS);
+};
+/** File a finished tile, dropping the least recently used ones over the limit. */
+function store(key, img, draft) {
+  if (Screen.down) {
+    img.close && img.close();
+    return;
+  }
+  const old = tiles.get(key);
+  tiles.set(key, { t: Screen.load(img), born: old ? old.born : performance.now(), used: now, draft });
+  if (old) Screen.drop(old.t);
+  if (tiles.size > limit) {
+    const old = [...tiles].sort((a, b) => a[1].used - b[1].used);
+    for (const [k, v] of old.slice(0, tiles.size - limit)) {
+      Screen.drop(v.t);
+      tiles.delete(k);
+    }
+  }
+  dirty = true;
+}
+/** Hand work to idle workers: wanted tiles first, otherwise prepare patch designs for later. */
+function dispatch() {
+  while (free.length) {
+    let t;
+    while ((t = queue.shift()) && (have(t.key) || busy.has(t.key)));
+    const w = free.pop();
+    if (t) {
+      busy.set(t.key, 1);
+      w.postMessage(job(t));
+    } else if (warm < DESIGNS) {
+      w.postMessage({ warm: [warm, (warm = Math.min(DESIGNS, warm + 6))] });
+    } else {
+      free.push(w);
+      return;
+    }
+  }
+}
+/**
+ * Start 2 or 3 workers from the text of the engine script, so the page needs no other file.
+ * Messages: {warm: [from, to]} -> {share: designs}, relayed to the other workers. Anything else is a tile job.
+ */
+function startWorkers() {
+  try {
+    if (typeof OffscreenCanvas === 'undefined') throw 0;
+    const src =
+      $('engine').textContent +
+      `\nonmessage = e => { const m = e.data; if (m.share) { m.share.forEach(importDesign); return; }
+    if (m.warm) { const out = []; for (let n = m.warm[0]; n < m.warm[1]; n++) out.push(exportDesign(n)); postMessage({ share: out }); return; }
+    const c = renderTile(m.W, m.x, m.y, m.size, m.px, m.dpr, m.draft), img = c.transferToImageBitmap(); postMessage({ epoch: m.epoch, key: m.key, img, draft: m.draft }, [img]); };`;
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' })),
+      n = clamp((navigator.hardwareConcurrency || 4) - 1, 2, 3);
+    for (let i = 0; i < n; i++) {
+      const w = new Worker(url);
+      workers.push(w);
+      free.push(w);
+      w.onerror = fallback;
+      w.onmessage = e => {
+        const m = e.data;
+        free.push(w);
+        if (m.share) {
+          for (const o of workers) if (o !== w) o.postMessage(m);
+          m.share.forEach(importDesign);
+          done += m.share.length;
+          if (done >= DESIGNS) dirty = true;
+        } else {
+          if (m.epoch === epoch) inbox.push(m);
+          else m.img.close();
+        }
+        dispatch();
+      };
+    }
+  } catch {
+    fallback();
+  }
+}
+/** No workers? Paint on the page itself, one tile a frame. Slower, but it works. */
+function fallback() {
+  if (local) return;
+  workers.forEach(w => w.terminate());
+  workers = [];
+  free = [];
+  busy.clear();
+  local = () => {
+    let t;
+    while ((t = queue.shift()) && tiles.has(t.key));
+    if (t) {
+      const j = job(t);
+      store(t.key, renderTile(j.W, j.x, j.y, j.size, j.px, j.dpr));
+    }
+  };
+  dirty = true;
+}
+
+/*
+ * Frame: composes one picture from the tiles we have, and decides which to ask for next.
+ */
+// ---- Drawing a frame ----
+/**
+ * dirty = something changed, draw again   snap, snapT = cover shown while a new world is painted, and since when
+ * lastZ, dirZ = last zoom, and whether we are going in (1) or out (-1)   lag = tiles are late   pace = dive speed, 0.3..1
+ */
+let dirty = true,
+  snap = null,
+  snapT = 0,
+  lastZ = 0,
+  dirZ = 0,
+  lag = false,
+  pace = 1;
+/** Blend between two zoom steps. Only sharpness changes here, never the picture. */
+const fadeOf = f => ease(0.3, 0.62, f);
+/**
+ * Draw a list of tiles. New ones fade in over 220 ms.
+ * @returns true if all were there and fully shown
+ */
+function layer(list, alpha) {
+  let full = true;
+  for (const t of list) {
+    const c = tiles.get(t.key);
+    if (!c) {
+      full = false;
+      continue;
+    }
+    c.used = now;
+    const k = clamp((now - c.born) / 220, 0, 1);
+    if (k < 1) {
+      full = false;
+      dirty = true;
+    }
+    const x0 = Math.round(t.x0 * dpr),
+      y0 = Math.round(t.y0 * dpr),
+      x1 = Math.round(t.x1 * dpr),
+      y1 = Math.round(t.y1 * dpr);
+    Screen.draw(c.t, x0, y0, x1, y1, alpha * k);
+  }
+  return full;
+}
+/** Are all these tiles there and fully faded in? */
+const ready = list =>
+  list.every(t => {
+    const c = tiles.get(t.key);
+    return c && now - c.born > 220;
+  });
+/**
+ * Draw one frame. Two zoom steps are involved: the step below the current zoom (enlarged) and the one above (shrunk).
+ * They blend as you pass between them. Both show the same picture, so only sharpness changes. While tiles are missing,
+ * coarser and finer ones we happen to have are laid underneath.
+ */
+function frame() {
+  look();
+  const z = Math.floor(cam.z),
+    f = cam.z - z,
+    fade = fadeOf(f),
+    low = cover(z),
+    high = f > 0.12 ? cover(z + 1) : [],
+    lowDone = ready(low),
+    highDone = high.length && ready(high);
+  Screen.begin(
+    cam.N.ground ||
+      plainAt(cam.N.up, (cam.x - cam.N.ln.s[0]) / DUST + cam.N.ln.b[0], (cam.y - cam.N.ln.s[1]) / DUST + cam.N.ln.b[1]) ||
+      '#f5e4c0',
+  );
+  lag = fade > 0.5 ? !highDone : !lowDone;
+  if (!(fade === 1 && highDone) && !lowDone) {
+    for (let i = 6; i > 0; i--) layer(cover(z - i), 1);
+    if (fade < 1) {
+      layer(cover(z + 2), 1);
+      layer(cover(z + 1), 1);
+    }
+  }
+  if (!(fade === 1 && highDone)) layer(low, 1);
+  if (fade > 0) layer(high, fade);
+  // what to paint next, nearest the middle first
+  const near = l => l.sort((a, b) => a.far - b.far),
+    want = [];
+  if (fade > 0.5) want.push(...near(high), ...near(low));
+  else want.push(...near(low), ...(f > 0.2 ? near(high) : []));
+  want.push(...cover(z - 3), ...(dirZ > 0 && f <= 0.2 ? near(cover(z + 1)) : []), ...near(cover(fade > 0.5 ? z + 1 : z, 1)));
+  queue = want.filter(t => !have(t.key) && !busy.has(t.key));
+  if (snap && (!lag || now - snapT > 5000)) {
+    const s = snap;
+    snap = null;
+    s.style.opacity = 0;
+    setTimeout(() => s.remove(), 750);
+  }
+}
+
+/*
+ * Motion: drag, scroll, pinch, keys, double-click, and the endless dive.
+ */
+// ---- Moving: drag, scroll, pinch, dive ----
+/**
+ * vx, vy = sliding speed after a flick, CSS pixels per second   zq = zoom steps still to be applied, zp = around which point
+ * glide = a running move to a place   dive = is the endless dive on   keys = keys and buttons held down
+ */
+let vx = 0,
+  vy = 0,
+  zq = 0,
+  zp = [0, 0],
+  glide = null,
+  dive = false,
+  keys = {};
+/** The person did something. */
+const stir = () => {
+  dirty = true;
+  $('hint').classList.add('gone');
+};
+/** Where to aim inside figure f, and how much room there is (r). */
+const spotOf = f => {
+  const s = f.M.spot;
+  return s && { x: f.x + (f.o.flip ? f.o.w - s[0] : s[0]), y: f.y + s[1], r: s[2] };
+};
+/** Total zoom at which a window of N with radius r fills the screen. */
+const fill = (N, r) => N.zoff + Math.max(3.05, Math.log((Math.hypot(W, H) * 0.5) / (r * A)) / Math.log(STEP));
+/** Double-click: step inside the figure under px,py. Looks one world deeper first, if figures there are big enough. */
+function diveInto(px, py) {
+  const u = unit(),
+    p = { x: cam.x + (px - W / 2) / u, y: cam.y + (py - H / 2) / u },
+    outer = figAt(cam.N, p.x, p.y);
+  let best = null;
+  const w = inWindow(cam.N, p.x, p.y);
+  if (w && (u / RATIO) * 1.5 > 95) {
+    const k = w.f.kid(),
+      q = { ...p };
+    toKid(q, k.ln);
+    const f = figAt(k, q.x, q.y),
+      s = f && spotOf(f);
+    if (s) {
+      best = { x: s.x, y: s.y, z: fill(k, s.r) };
+      toUp(best, k.ln);
+    }
+  }
+  if (!best && outer) {
+    const s = spotOf(outer);
+    if (s) best = { x: s.x, y: s.y, z: fill(cam.N, s.r) };
+  }
+  setDive(false);
+  vx = vy = zq = 0;
+  start(best || { x: p.x, y: p.y, z: Z() + 1.4 }, calm ? 1 : best ? 900 + 330 * Math.max(2, best.z - Z()) : 900);
+}
+/** Glide to {x, y, z} in ms milliseconds. */
+function start(to, ms) {
+  const u = unit();
+  carry.delete(target);
+  carry.delete(glide);
+  target = null;
+  glide = { x: to.x, y: to.y, z0: Z(), z1: to.z, px: (to.x - cam.x) * u, py: (to.y - cam.y) * u, t0: performance.now(), ms };
+  carry.add(glide);
+  dirty = true;
+}
+let target = null;
+/**
+ * Choose the next window for the endless dive: near the middle, roomy, and itself inside the window we are in. If none
+ * qualifies, search wider and accept ones that are partly cut off.
+ */
+function pickTarget() {
+  carry.delete(target);
+  const N = cam.N,
+    L = N.ln,
+    room = s => (L && !L.dust ? depthIn(L, (s.x - L.s[0]) / L.S, (s.y - L.s[1]) / L.S) * L.S : 9);
+  let best = null,
+    bd = 1e9;
+  for (const [R, need] of [
+    [2.6, 1],
+    [5, 1],
+    [5, 0.4],
+    [7, 0.05],
+  ]) {
+    for (const f of figures(N, cam.x - R, cam.y - R, cam.x + R, cam.y + R)) {
+      const s = spotOf(f);
+      if (!s || room(s) < s.r * need) continue;
+      const q = Math.hypot(s.x - cam.x, s.y - cam.y) - s.r * 5;
+      if (q < bd) {
+        bd = q;
+        best = s;
+      }
+    }
+    if (best) break;
+  }
+  target = best ? { x: best.x, y: best.y, z: fill(N, best.r) } : { x: cam.x, y: cam.y, z: Z() + 3 };
+  carry.add(target);
+}
+/** Turn the endless dive on or off, and update its button. */
+function setDive(on) {
+  dive = on;
+  $('dive').setAttribute('aria-pressed', on);
+  $('dive').querySelector('span').textContent = on ? 'Pause' : 'Dive';
+  $('dive')
+    .querySelector('path')
+    .setAttribute('d', on ? 'M7 5h3v14H7zM14 5h3v14h-3z' : 'M8 5l11 7-11 7z');
+  if (on) {
+    glide = null;
+    target = null;
+    vx = vy = 0;
+  }
+  dirty = true;
+}
+/** Advance all motion by dt seconds. Runs every frame. */
+function step(dt) {
+  if (glide) {
+    const t = clamp((now - glide.t0) / glide.ms, 0, 1),
+      e = ease(0, 1, t),
+      G = glide,
+      slide = 1 - ease(0, 0.7, t);
+    cam.z = lerp(G.z0, G.z1, e) - cam.N.zoff;
+    const u = unit();
+    cam.x = G.x - (G.px * slide) / u;
+    cam.y = G.y - (G.py * slide) / u;
+    settleIn();
+    if (t >= 1) {
+      carry.delete(glide);
+      glide = null;
+    }
+    dirty = true;
+    return;
+  }
+  if (dive) {
+    if (!target || Z() > target.z) pickTarget();
+    const e = 1 - Math.exp(-dt * 1.15);
+    cam.x += (target.x - cam.x) * e;
+    cam.y += (target.y - cam.y) * e;
+    pace += ((lag ? 0.3 : 1) - pace) * Math.min(1, dt * 2.5);
+    cam.z += dt * 0.42 * pace;
+    settleIn();
+    dirty = true;
+  }
+  const kx = (keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0),
+    ky = (keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0),
+    hold = keys.in ? 1 : keys.out ? -1 : 0;
+  if (kx || ky) {
+    vx = lerp(vx, kx * 620, 0.15);
+    vy = lerp(vy, ky * 620, 0.15);
+  }
+  if (!drag.size && (Math.abs(vx) > 3 || Math.abs(vy) > 3)) {
+    move(vx * dt, vy * dt);
+    const k = Math.exp(-dt * 3.2);
+    vx *= k;
+    vy *= k;
+    dirty = true;
+  }
+  if (hold) {
+    zq += hold * dt * 1.5;
+    zp = [W / 2, H / 2];
+  }
+  if (Math.abs(zq) > 0.0005) {
+    const s = zq * (1 - Math.exp(-dt * 11));
+    zq -= s;
+    zoomAt(s, ...zp);
+    if (s > 0) easeOffLines();
+    dirty = true;
+  }
+}
+/** Fingers or buttons currently down, by pointer id. */
+const drag = new Map();
+let pinch = null,
+  tap = [0, 0, 0],
+  moved = 0;
+view.addEventListener('pointerdown', e => {
+  view.setPointerCapture(e.pointerId);
+  drag.set(e.pointerId, [e.clientX, e.clientY]);
+  vx = vy = 0;
+  glide = null;
+  if (drag.size === 1) moved = 0;
+  pinch = null;
+  setDive(false);
+  stir();
+  view.classList.add('held');
+});
+view.addEventListener('pointermove', e => {
+  const p = drag.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p[0],
+    dy = e.clientY - p[1];
+  drag.set(e.pointerId, [e.clientX, e.clientY]);
+  stir();
+  if (drag.size === 1) {
+    moved += Math.hypot(dx, dy);
+    move(dx, dy);
+    const t = Math.max(8, e.timeStamp - (p.t || e.timeStamp - 16));
+    vx = clamp(lerp(vx, (dx / t) * 1000, 0.35), -1800, 1800);
+    vy = clamp(lerp(vy, (dy / t) * 1000, 0.35), -1800, 1800);
+    drag.get(e.pointerId).t = e.timeStamp;
+  } else if (drag.size === 2) {
+    moved = 99;
+    const [a, b] = [...drag.values()],
+      m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+      l = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinch) {
+      move(m[0] - pinch.m[0], m[1] - pinch.m[1]);
+      zoomAt(Math.log(l / pinch.l) / Math.log(STEP), ...m);
+    }
+    pinch = { m, l };
+  }
+});
+/** A finger or button came up. Two quick taps in one place count as a double-click. */
+const lift = e => {
+  if (!drag.delete(e.pointerId)) return;
+  pinch = null;
+  const p = [...drag.values()][0];
+  if (p) p.t = 0;
+  if (!drag.size) {
+    view.classList.remove('held');
+    if (calm || e.timeStamp - lastMoveT(e) > 80) vx = vy = 0;
+    const t = e.timeStamp;
+    if (moved < 8 && e.type === 'pointerup') {
+      if (t - tap[0] < 450 && Math.hypot(e.clientX - tap[1], e.clientY - tap[2]) < 26) {
+        diveInto(e.clientX, e.clientY);
+        tap = [0, 0, 0];
+      } else tap = [t, e.clientX, e.clientY];
+    }
+  }
+  stir();
+};
+let moveT = 0;
+view.addEventListener(
+  'pointermove',
+  e => {
+    if (drag.size) moveT = e.timeStamp;
+  },
+  true,
+);
+const lastMoveT = () => moveT;
+view.addEventListener('pointerup', lift);
+view.addEventListener('pointercancel', lift);
+// Telling a trackpad from a mouse wheel. A pinch arrives as a wheel event with ctrlKey set. A two-finger scroll has
+// wheelDeltaY equal to -3 x deltaY; a mouse wheel does not. Never let pinch events decide 'mouse': that made pinching
+// five times too weak once.
+let wheelT = 0,
+  mouse = false;
+view.addEventListener(
+  'wheel',
+  e => {
+    e.preventDefault();
+    stir();
+    setDive(false);
+    glide = null;
+    const n = performance.now(),
+      unitY = e.deltaMode === 1 ? 33 : 1;
+    if (n - wheelT > 220 && !e.ctrlKey)
+      mouse = e.deltaMode === 1 || (e.wheelDeltaY && !e.deltaX && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1);
+    wheelT = n;
+    if (e.ctrlKey || e.metaKey || mouse) {
+      const pinched = e.ctrlKey && Math.abs(e.deltaY) < 50;
+      zq = clamp(zq - (pinched ? e.deltaY * 0.017 : clamp(e.deltaY * unitY, -160, 160) * 0.0034), -2.4, 2.4);
+      zp = [e.clientX, e.clientY];
+    } else {
+      vx = vy = 0;
+      move(-e.deltaX, -e.deltaY);
+    }
+  },
+  { passive: false },
+);
+// Safari sends its own pinch events.
+let gs = 1;
+view.addEventListener('gesturestart', e => {
+  e.preventDefault();
+  gs = 1;
+});
+view.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  if (drag.size) return;
+  stir();
+  setDive(false);
+  zoomAt(Math.log(e.scale / gs) / Math.log(STEP), e.clientX, e.clientY);
+  gs = e.scale;
+});
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const k = e.key;
+  if (k.startsWith('Arrow')) keys[k] = 1;
+  else if (k === '+' || k === '=') keys.in = 1;
+  else if (k === '-' || k === '_') keys.out = 1;
+  else if (k === ' ' && !(e.target instanceof HTMLButtonElement)) setDive(!dive);
+  else return;
+  e.preventDefault();
+  if (k !== ' ') {
+    setDive(false);
+    glide = null;
+  }
+  stir();
+});
+addEventListener('keyup', e => {
+  delete keys[e.key];
+  if ('+=_-'.includes(e.key)) delete keys.in, delete keys.out;
+});
+addEventListener('blur', () => {
+  keys = {};
+});
+for (const [id, k] of [
+  ['in', 'in'],
+  ['out', 'out'],
+]) {
+  const b = $(id);
+  b.addEventListener('pointerdown', e => {
+    b.setPointerCapture(e.pointerId);
+    setDive(false);
+    glide = null;
+    keys[k] = 1;
+    zq += k === 'in' ? 0.5 : -0.5;
+    zp = [W / 2, H / 2];
+    stir();
+  });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => delete keys[k]);
+  b.addEventListener('click', e => {
+    if (!e.detail) {
+      setDive(false);
+      zq += k === 'in' ? 0.7 : -0.7;
+      zp = [W / 2, H / 2];
+      stir();
+    }
+  });
+}
+$('dive').addEventListener('click', () => {
+  setDive(!dive);
+  stir();
+});
+
+/*
+ * Main: starting up, new worlds, resizing, and the loop that runs every frame.
+ */
+/** Throw away every tile and ignore results still on their way. */
+function wipe() {
+  epoch++;
+  for (const v of tiles.values()) Screen.drop(v.t);
+  tiles.clear();
+  for (const m of inbox.splice(0)) m.img.close();
+  busy.clear();
+  queue = [];
+}
+$('new').addEventListener('click', () => {
+  if (snap) snap.remove();
+  frame();
+  snap = document.createElement('canvas');
+  snap.className = 'snap';
+  snap.width = view.width;
+  snap.height = view.height;
+  snap.getContext('2d').drawImage(view, 0, 0);
+  view.after(snap);
+  snapT = performance.now();
+  const d = dive;
+  setDive(false);
+  glide = null;
+  vx = vy = zq = 0;
+  seed = (1 + Math.random() * 2 ** 30) | 0;
+  home();
+  wipe();
+  if (d) setDive(true);
+  stir();
+});
+/** Go to the opening view of the current seed. A brand-new root world, with nothing around it yet. */
+function home() {
+  const r = rng(hash(seed, 31));
+  nodes.clear();
+  addr.clear();
+  plainCache.clear();
+  carry.clear();
+  seen = null;
+  Object.assign(cam, {
+    N: { id: hash(seed, 1), key: 'r' + seed, ground: MB_DAY.grounds[0], up: null, zoff: 0, depth: 0 },
+    x: 40 + r() * 6,
+    y: 40 + r() * 6,
+    z: 0.35,
+  });
+}
+/** Fit the window. Repaints in the same moment: a resized canvas is blank, and blank showed as a black flash. */
+function resize() {
+  const w = innerWidth,
+    h = innerHeight;
+  if (!w || !h) return;
+  W = w;
+  H = h;
+  const want = clamp(Math.sqrt(W * H) * 0.165, 74, 330),
+    keep = Math.abs(want / A - 1) < 0.12 && pxOf.length;
+  if (!keep) A = want;
+  const d = Math.min(devicePixelRatio || 1, 2, 660 / (2 * A), quality);
+  if (!keep || d !== dpr) {
+    dpr = d;
+    pxOf = [0, 1, 2].map(m => Math.round(TU[m] * A * dpr * STEP ** m));
+    limit = clamp(Math.floor(1.15e8 / (4 * pxOf[0] ** 2)), 84, 150);
+    wipe();
+    Screen.trim();
+  }
+  const vw = Math.round(W * dpr),
+    vh = Math.round(H * dpr);
+  if (view.width !== vw || view.height !== vh) {
+    view.width = vw;
+    view.height = vh;
+  }
+  if (!Screen.down) frame();
+  dirty = true;
+}
+/** Text of the depth counter now showing. */
+let label = '';
+/** The loop. Asks for the next frame first, so one error cannot stop it. */
+function tick(t) {
+  requestAnimationFrame(tick);
+  const dt = clamp((t - now) / 1000, 0, 0.05);
+  now = t;
+  step(dt);
+  if (!Number.isFinite(cam.x + cam.y + cam.z)) {
+    home();
+    wipe();
+  }
+  const zz = Z();
+  if (Math.abs(zz - lastZ) > 0.0004) dirZ = Math.sign(zz - lastZ);
+  lastZ = zz;
+  for (let i = 0; i < 3 && inbox.length; i++) {
+    const m = inbox.shift();
+    busy.delete(m.key);
+    store(m.key, m.img, m.draft);
+  }
+  if (dirty && W && !Screen.down) {
+    dirty = false;
+    frame();
+  }
+  if (local) {
+    if (queue.length && !Screen.down) {
+      local();
+      dirty = true;
+    }
+  } else dispatch();
+  const n = cam.N.depth,
+    s = n === 0 ? 'Where you began' : Math.abs(n) + (Math.abs(n) === 1 ? ' world ' : ' worlds ') + (n > 0 ? 'in' : 'out');
+  if (s !== label) $('depth').textContent = label = s;
+}
+// If the graphics chip drops us anyway: show plain paper, never black, then repaint more lightly.
+Screen.onLost(back => {
+  if (!back) {
+    tiles.clear();
+    wipe();
+    return;
+  }
+  if (++losses > 1) quality = 1;
+  tiles.clear();
+  wipe();
+  resize();
+});
+if (matchMedia('(pointer: coarse)').matches)
+  $('hint').textContent = 'Drag to wander, pinch to go deeper, or double-tap a figure to step inside it.';
+new ResizeObserver(resize).observe(document.documentElement);
+// a new version of the page keeps your place
+const freeze = N => ({
+  id: N.id,
+  key: N.key,
+  ground: N.ground,
+  dust: N.dust,
+  zoff: N.zoff,
+  depth: N.depth,
+  ln: N.ln,
+  up: N.up && freeze(N.up),
+  sp: N.special && { ...N.special, node: below(N.special.node) },
+});
+const below = N => ({ ...N, up: null, special: N.special && { ...N.special, node: below(N.special.node) } });
+const thaw = (F, kid) => {
+  const N = { ...F, up: null };
+  if (F.sp) {
+    N.special = { ...F.sp };
+    if (kid && kid.id === F.sp.node.id) N.special.node = kid;
+    else N.special.node.up = N;
+  }
+  delete N.sp;
+  if (F.up) N.up = thaw(F.up, N);
+  return N;
+};
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({ v: 2, seed, x: cam.x, y: cam.y, z: cam.z, N: freeze(cam.N) }));
+/** Start. s = the place saved from an earlier version of the page, if any. */
+const boot = s => {
+  home();
+  try {
+    if (s && s.v === 2) {
+      seed = s.seed;
+      Object.assign(cam, { x: s.x, y: s.y, z: s.z, N: thaw(s.N) });
+    }
+  } catch {
+    home();
+  }
+  resize();
+  startWorkers();
+  requestAnimationFrame(tick);
+};
+if (hot && hot.ready) hot.ready(boot);
+else boot(hot && hot.data);
+/** Handles for the tests in tests/. Nothing in the page itself uses them. */
+window.__art = {
+  stepDive(d) {
+    const p = pace;
+    pace = 1;
+    const l = lag;
+    lag = false;
+    step(d);
+    lag = l;
+    pace = p;
+  },
+  cam,
+  carry,
+  settleIn,
+  setSeed(n) {
+    seed = n;
+    home();
+    wipe();
+    dirty = true;
+  },
+  tiles,
+  Z,
+  zoomAt,
+  move,
+  unit,
+  address,
+  cover,
+  get queue() {
+    return queue;
+  },
+  get busy() {
+    return busy.size;
+  },
+  setDive,
+  diveInto,
+  Screen,
+  get size() {
+    return [view.width, view.height, pxOf, limit, workers.length];
+  },
+  get warm() {
+    return warm;
+  },
+  get done() {
+    return done;
+  },
+};
+}
+
+</script>
+</body></html>

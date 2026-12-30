@@ -1,0 +1,20 @@
+{
+  "name": "art-of-india",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Indian art forms as endless worlds you can wander and zoom into forever. First art form: Madhubani.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node build.mjs && node tests/e2e.mjs && node tests/true-zoom.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:zoom": "node tests/true-zoom.mjs",
+    "compare": "node tests/compare.mjs",
+    "stills": "node tools/stills.mjs",
+    "format": "npx prettier@3.3.3 --print-width 130 --single-quote --arrow-parens avoid --write \"src/**/*.js\" \"tests/*.mjs\" \"tools/*.mjs\" build.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.48.0",
+    "sharp": "^0.33.5"
+  }
+}
