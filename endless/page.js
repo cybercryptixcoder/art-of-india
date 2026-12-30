@@ -4,8 +4,7 @@
 // Zooming changes scale and nothing else. Each picture is painted anew from the shapes, for exactly the size it is shown at.
 
 const $ = id => document.getElementById(id);
-const source = $('engine').textContent;
-(0, eval)(source.replace(/^const /gm, 'var ')); // the page needs to know the shapes too, to find its way
+const source = $('engine').textContent; // it has run already: the page needs to know the shapes too, to find its way
 const way = traveller(WORLD);
 
 const view = $('view'),

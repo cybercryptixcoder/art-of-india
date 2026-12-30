@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Every-shape peacock, endless</title>
-<meta name="description" content="A Madhubani-style peacock you can zoom into, and out of, for ever, in which every closed shape is filled with smaller copies of itself.">
+<meta name="claude:search" content="An endless zoom, a fractal: a Madhubani-style peacock in which every closed shape is filled with smaller copies of itself. Drag to wander, pinch or scroll to zoom in or out with no end, or press Dive to fall in by itself. Bold black outlines, flat navy, teal, coral and gold, eyes, feathers and leaves.">
 <style>
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -32,7 +32,7 @@
   <button id="dive" aria-pressed="false">Dive</button>
   <button id="home">Home</button>
 </div>
-<script id="engine" type="text/plain">const { HERE, move, then, undo } = (() => {
+<script id="engine">const { HERE, move, then, undo } = (() => {
 // Placements: move, turn, mirror, resize, and nothing else. {x, y, s: scale, a: angle, m: 1, or -1 if mirrored}
 
 const HERE = { x: 0, y: 0, s: 1, a: 0, m: 1 };
@@ -1209,8 +1209,7 @@ postMessage({ ready: true });
 // Zooming changes scale and nothing else. Each picture is painted anew from the shapes, for exactly the size it is shown at.
 
 const $ = id => document.getElementById(id);
-const source = $('engine').textContent;
-(0, eval)(source.replace(/^const /gm, 'var ')); // the page needs to know the shapes too, to find its way
+const source = $('engine').textContent; // it has run already: the page needs to know the shapes too, to find its way
 const way = traveller(WORLD);
 
 const view = $('view'),

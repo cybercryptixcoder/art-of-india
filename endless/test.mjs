@@ -373,6 +373,22 @@ for (const name of wanted.length ? wanted : ['one-rule', 'every-shape']) {
   say(!errors.length, 'no script errors', errors.slice(0, 3).join(' | '));
   await page.close();
 
+  // ---- With the strict rules of a host that allows no eval and nothing from outside ----
+  {
+    const rules = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:">`,
+      html = readFileSync(new URL(`dist/${name}.html`, import.meta.url), 'utf8').replace('<meta charset="utf-8">', '$&' + rules),
+      strict = await browser.newPage({ viewport: { width: 760, height: 820 } }),
+      errs = [];
+    strict.on('pageerror', e => errs.push(e.message));
+    strict.on('console', m => m.type() === 'error' && errs.push(m.text()));
+    await strict.route('https://strict.test/', r => r.fulfill({ contentType: 'text/html', body: html }));
+    await strict.goto('https://strict.test/');
+    await strict.waitForFunction(() => window.art?.done, {}, { timeout: 25000 }).catch(() => errs.push('never finished'));
+    const [spread] = await variety(await strict.screenshot());
+    say(!errs.length && spread > 30, 'works where eval and outside files are forbidden', errs.slice(0, 2).join(' | '));
+    await strict.close();
+  }
+
   // ---- 3. A phone: two fingers ----
   {
     const context = await browser.newContext({

@@ -50,13 +50,14 @@ A dive picks its route in the same spirit: large shapes, away from lines, the bi
 | Zooming changes scale and nothing else: shrunk back, it lies on the picture before | yes | yes |
 | Mouse wheel at 30 random spots, to 10^38 times: empty views | 0 | 0 |
 | Zooming out to 10^29 times: empty views, or edges showing | 0 | 0 |
-| 40-second dive: frames with an uncovered edge | 0 of 2,401 | 0 of 2,401 |
+| 40-second dive: frames with an uncovered edge | 0 of 2,399 | 0 of 2,398 |
 | Time per frame | 17 ms (60 a second) | 17 ms |
-| Sharpness while moving (always 100% once you stop) | 95% | 59% |
+| Sharpness while moving (always 100% once you stop) | 98% | 61% |
+| Works where a host forbids `eval` and outside files | yes | yes |
 
 That was a slow computer: two processor cores and no graphics chip, so one background worker. The page uses up to six.
 
-**Not tested:** Safari, Firefox, a real phone (only an imitated one), a very large screen.
+**Not tested:** Safari, Firefox, a real phone (only an imitated one), a very large screen, the pages inside the Claude app.
 
 ## Files
 
