@@ -12,7 +12,7 @@ What was tried, what went wrong, and what it taught. Read this before changing t
 | 21 Dec | It crashed into black-and-white flicker during a dive. Fixed. |
 | 21 Dec | **Rebuilt with truly nested worlds.** This is the current version. |
 | 29 Dec 2026 | Moved to this repo. Code split up and explained, tests made portable, one more crash found and fixed. |
-| 30 Dec 2026 | The owner judged it not to be a real fractal. New direction on the branch `one-line`: [a peacock whose feathers are the whole picture](../mockups/one-line/README.md). Then a second mockup, where [every closed shape repeats](../mockups/every-shape/README.md). |
+| 30 Dec 2026 | The owner judged it not to be a real fractal. New direction on the branch `one-line`: [a peacock whose feathers are the whole picture](../mockups/one-line/README.md). Then a second mockup, where [every closed shape repeats](../mockups/every-shape/README.md). Then a third, with [one plan and one rule](../mockups/one-rule/README.md). |
 
 ## Experiment 1: is it beautiful?
 
@@ -57,6 +57,12 @@ The first rebuild still cheated in one spot: small windows showed a decorative p
 The zoom was now honest, but the picture still wasn't a fractal in any way you could see. Figures were scattered over a plane, and inside each one was another scatter. Nothing was *made of* smaller copies of itself. With a ratio of 7 you had to go several levels in before the nesting showed at all, and then it was off the screen again.
 
 **Lesson: nesting is not enough.** To look like a fractal, the shape itself has to be built from its own copies, and several levels must be visible at once.
+
+## Many decisions are not a rule (30 December)
+
+The second mockup filled every shape with copies of itself, but a program chose where each copy went. It looked rich, and it was still not right: nobody could say what the rule was.
+
+**Lesson: decide everything in the drawing, then apply one rule without exceptions.** If you want something repeated somewhere, put that shape there in the plan. And test it on the finished picture: the code looked uniform, but small shapes had lines that were too thick, which hid part of what they held.
 
 ## The black flicker
 

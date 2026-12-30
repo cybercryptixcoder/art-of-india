@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One-rule peacock</title>
+<meta name="claude:search" content="A Madhubani-style peacock fractal made from one drawing and one rule: every shape holds whatever the biggest one of that shape holds. Step from the plain first level to the endless picture, see where each shape is used, then zoom and drag to look closer.">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { color-scheme: light; margin: 0; background: #fbf0d9; color: #1b1320; font: 500 15px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  .bar { position: fixed; left: 0; right: 0; width: max-content; max-width: calc(100% - 12px); margin: auto; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 30px; background: #fbf0d9; box-shadow: 0 0 0 2px #1b1320; }
+  .bottom { bottom: 12px; }
+  .top { top: 12px; }
+  .bar span { padding: 0 2px 0 10px; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 99px; min-width: 44px; min-height: 44px; padding: 0 13px; cursor: pointer; }
+  button:hover { background: #f0dfbd; }
+  button:focus-visible { outline: 3px solid #f2a81d; }
+  button[aria-pressed="true"] { background: #17386b; color: #fbf0d9; }
+  .sign { font-size: 22px; padding: 0; }
+  #say { position: fixed; top: 80px; left: 0; right: 0; width: max-content; max-width: min(560px, calc(100% - 24px)); margin: auto; padding: 8px 16px; border-radius: 16px; background: #1b1320; color: #fbf0d9; text-align: center; pointer-events: none; }
+  #say:empty { display: none; }
+  @media (max-width: 480px) { button { padding: 0 9px; min-width: 40px; } .bar span { display: none; } .bar { gap: 2px; } }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" role="img" aria-label="A peacock made of feathers, circles, eyes and leaves, each holding what the biggest of its shape holds. Drag to move, pinch or scroll to zoom."></canvas>
+<div class="bar top" id="shapes" role="group" aria-label="Show where a shape is used"></div>
+<div id="say" role="status"></div>
+<div class="bar bottom">
+  <button class="sign" id="out" aria-label="Zoom out">−</button>
+  <button class="sign" id="in" aria-label="Zoom in">+</button>
+  <button id="home">Whole</button>
+  <span>Level</span>
+  <div id="levels" role="group" aria-label="How often the rule is used" style="display:flex"></div>
+</div>
+<script id="engine" type="text/plain">/*ENGINE*/</script>
+<script>
+(0, eval)($('engine').textContent + '; window.PLAN = read();'); // the page knows the plan too, to point things out
+function $(id) { return document.getElementById(id); }
+{
+// The page never paints. A background worker paints pictures of the part you are looking at, plus a margin; the page only
+// slides and scales the latest ones. A quick rough picture comes first, then a sharp one.
+const view = $('view'), g = view.getContext('2d');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const DEEPEST = 1e-9; // narrowest view, in units: about a hundred billion times. A limit of this mockup only.
+let W, H, dpr, level = 9, shown = null; // level 9 = endless; shown = the shape being pointed out
+const cam = { x: 0, y: 50, w: 100 }; // middle of the view, and its width in units
+// the whole picture, clear of the buttons
+const homeW = () => { const top = $('say').textContent ? 82 + $('say').offsetHeight : 68; return Math.max(92, (103 * W) / (H - top - 68)); };
+const homeY = () => { const top = $('say').textContent ? 82 + $('say').offsetHeight : 68; return 50 + (((top - 68) / 2) * homeW()) / W; };
+let shots = [], base = {}, busy = false, fresh = true, moved = 0, glide = null;
+
+const worker = new Worker(URL.createObjectURL(new Blob([$('engine').textContent + `
+  const paint = painter(read(), PALETTES, INK);
+  onmessage = ({ data: d }) => {
+    const c = new OffscreenCanvas(d.W, d.H), g = c.getContext('2d', { willReadFrequently: true }), t = performance.now();
+    g.fillStyle = '#fbf0d9'; g.fillRect(0, 0, d.W, d.H);
+    const shapes = paint(g, d.W, d.H, d.view, { small: d.small, level: d.level === 9 ? Infinity : d.level });
+    const bitmap = c.transferToImageBitmap();
+    postMessage({ ...d, bitmap, shapes, ms: performance.now() - t }, [bitmap]);
+  };`], { type: 'text/javascript' })));
+worker.onmessage = ({ data }) => {
+  busy = false;
+  if (data.level === level || data.home) {
+    if (data.home) base[data.level] = data;
+    else { shots.push(data); while (shots.length > 3) shots.shift().bitmap.close(); }
+  } else data.bitmap.close();
+  window.last = data;
+  fresh = true;
+};
+/** Ask for a picture of a view. margin = how much more than the screen, on each side, as a share of the screen. */
+function ask({ x, y, w }, margin, scale, small, home) {
+  const m = 1 + 2 * margin, ww = w * m, hh = (ww * H) / W;
+  busy = true;
+  worker.postMessage({ view: [x - ww / 2, y - hh / 2, ww], hh, W: Math.round(W * dpr * m * scale), H: Math.round(H * dpr * m * scale), small, level, home, cam: { x, y, w }, sharp: scale === 1 });
+}
+function want() {
+  if (busy) return;
+  if (!base[level]) return ask({ x: 0, y: 50, w: Math.max(92, (103 * W) / (H - 136)) }, 0, 1, 1.6, true);
+  const s = shots[shots.length - 1], same = s && s.level === level && s.cam.x === cam.x && s.cam.y === cam.y && s.cam.w === cam.w;
+  const still = performance.now() - moved > 160 && !glide;
+  if (!same) ask({ ...cam }, still ? 0.12 : 0.3, still ? 1 : 0.5, still ? 1.1 : 2.4);
+  else if (!s.sharp && still) ask({ ...cam }, 0.12, 1, 1.1);
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (glide) {
+    const t = Math.min(1, (now - glide.t) / glide.ms), e = t * t * (3 - 2 * t);
+    const w = glide.from.w * (glide.to.w / glide.from.w) ** e, q = glide.from.w === glide.to.w ? e : (glide.from.w - w) / (glide.from.w - glide.to.w);
+    cam.w = w; cam.x = glide.from.x + (glide.to.x - glide.from.x) * q; cam.y = glide.from.y + (glide.to.y - glide.from.y) * q;
+    moved = now; fresh = true;
+    if (t === 1) { Object.assign(cam, glide.to); glide = null; }
+  }
+  want();
+  if (!fresh) return;
+  fresh = false;
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = '#fbf0d9'; g.fillRect(0, 0, view.width, view.height);
+  const k = view.width / cam.w, all = [base[level], ...shots.filter(s => s.level === level)].filter(Boolean);
+  // the widest picture first, sharper and closer ones over it
+  for (const s of all.sort((a, b) => b.view[2] - a.view[2])) {
+    const x = (s.view[0] - cam.x) * k + view.width / 2, y = view.height / 2 - (s.view[1] + s.hh - cam.y) * k, w = s.view[2] * k, h = s.hh * k;
+    if (w < 4e4) g.drawImage(s.bitmap, x, y, w, h);
+    else { // enlarged a lot: hand over only the part that shows
+      const f = s.bitmap.width / w, sx = Math.max(0, -x * f), sy = Math.max(0, -y * f), sw = view.width * f, sh = view.height * f;
+      if (sw > 0.01) g.drawImage(s.bitmap, sx, sy, sw, sh, 0, 0, view.width, view.height);
+    }
+  }
+  if (shown) point();
+}
+function touchd() { moved = performance.now(); fresh = true; glide = null; }
+function pan(dx, dy) { cam.x -= (dx * cam.w) / W; cam.y += (dy * cam.w) / W; const r = homeW(); cam.x = clamp(cam.x, -r, r); cam.y = clamp(cam.y, 50 - r, 50 + r); touchd(); }
+function zoom(f, px = W / 2, py = H / 2) {
+  const w = clamp(cam.w / f, DEEPEST, homeW() * 1.4), d = (cam.w - w) / W;
+  cam.x += (px - W / 2) * d; cam.y -= (py - H / 2) * d; cam.w = w; touchd();
+}
+function glideTo(to, ms) { glide = { from: { ...cam }, to, ms, t: performance.now() }; }
+function step(f, px = W / 2, py = H / 2) {
+  const w = clamp(cam.w / f, DEEPEST, homeW() * 1.4), d = (cam.w - w) / W;
+  glideTo({ x: cam.x + (px - W / 2) * d, y: cam.y - (py - H / 2) * d, w }, 480);
+}
+// ---- mouse, trackpad, touch, keys ----
+let wheelT = 0, mouse = false;
+view.addEventListener('wheel', e => {
+  e.preventDefault();
+  const n = performance.now();
+  if (n - wheelT > 220 && !e.ctrlKey) mouse = e.deltaMode === 1 || (e.wheelDeltaY && !e.deltaX && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1);
+  wheelT = n;
+  if (e.ctrlKey || e.metaKey || mouse) zoom(Math.exp(-(e.ctrlKey && Math.abs(e.deltaY) < 50 ? e.deltaY * 0.011 : clamp(e.deltaY * (e.deltaMode === 1 ? 33 : 1), -160, 160) * 0.0025)), e.clientX, e.clientY);
+  else pan(-e.deltaX, -e.deltaY);
+}, { passive: false });
+let gs = 1;
+view.addEventListener('gesturestart', e => { e.preventDefault(); gs = 1; });
+view.addEventListener('gesturechange', e => { e.preventDefault(); zoom(e.scale / gs, e.clientX, e.clientY); gs = e.scale; });
+const down = new Map();
+let tap = null;
+view.addEventListener('pointerdown', e => { view.setPointerCapture(e.pointerId); down.set(e.pointerId, [e.clientX, e.clientY, e.clientX, e.clientY]); });
+view.addEventListener('pointermove', e => {
+  const p = down.get(e.pointerId);
+  if (!p) return;
+  const other = [...down].find(([id]) => id !== e.pointerId)?.[1], x = e.clientX, y = e.clientY;
+  if (other) zoom(Math.hypot(x - other[0], y - other[1]) / (Math.hypot(p[0] - other[0], p[1] - other[1]) || 1), (x + other[0]) / 2, (y + other[1]) / 2);
+  pan((x - p[0]) / down.size, (y - p[1]) / down.size);
+  p[0] = x; p[1] = y;
+});
+const lift = e => {
+  const p = down.get(e.pointerId); down.delete(e.pointerId);
+  if (!p || Math.hypot(e.clientX - p[2], e.clientY - p[3]) > 8) return (tap = null);
+  if (tap && e.timeStamp - tap.t < 450 && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) < 30) { step(3, e.clientX, e.clientY); tap = null; }
+  else tap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+};
+view.addEventListener('pointerup', lift);
+view.addEventListener('pointercancel', e => down.delete(e.pointerId));
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const go = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (go) pan(go[0] * 60, go[1] * 60); else if (e.key === '+' || e.key === '=') step(2); else if (e.key === '-') step(0.5); else return;
+  e.preventDefault();
+});
+const start = () => glideTo({ x: 0, y: homeY(), w: homeW() }, Math.min(1600, 400 + 70 * Math.log2(homeW() / cam.w + 1)));
+$('in').onclick = () => step(2);
+$('out').onclick = () => step(0.5);
+$('home').onclick = start;
+
+// ---- levels, and pointing out a shape ----
+const words = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const many = (n, name) => (n === 1 ? (name === 'eye' ? 'an ' : 'a ') + name : (words[n] || n) + ' ' + (name === 'leaf' ? 'leaves' : name + 's'));
+const list = a => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]);
+const repeated = Object.keys(PLAN.big).filter(s => PLAN.items.filter(i => i.shape === s).length > 1);
+function explain() {
+  if (shown) {
+    const n = {}, uses = PLAN.items.filter(i => i.shape === shown).length;
+    for (const k of PLAN.big[shown].holds) n[k.shape] = (n[k.shape] || 0) + 1;
+    return `The biggest ${shown} (orange) holds ${list(Object.entries(n).sort((a, b) => b[1] - a[1]).map(([s, c]) => many(c, s)))}. So every other ${shown} (blue, ${uses - 1} of them) does too.`;
+  }
+  return { 1: 'Level 1: the plan. Only the biggest of each shape is filled in.', 2: 'Level 2: every empty shape gets what the biggest one holds.', 3: 'Level 3: the same rule again.' }[level] || '';
+}
+function choose(l, s) {
+  const whole = Math.abs(cam.w / homeW() - 1) < 0.02;
+  level = l; shown = s;
+  document.querySelectorAll('#levels button').forEach(b => b.setAttribute('aria-pressed', +b.dataset.v === level));
+  document.querySelectorAll('#shapes button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === shown));
+  $('say').textContent = explain(); fresh = true;
+  if (whole || s) glideTo({ x: 0, y: homeY(), w: homeW() }, 350); // keep the picture clear of the words
+}
+const button = (box, v, text, go, label) => {
+  const b = document.createElement('button');
+  b.dataset.v = v; b.textContent = text; b.onclick = go;
+  if (label) b.setAttribute('aria-label', label);
+  $(box).append(b);
+};
+for (const l of [1, 2, 3, 9]) button('levels', l, l === 9 ? '∞' : l, () => choose(l, null), l === 9 ? 'Endless' : 'Level ' + l);
+for (const s of repeated) button('shapes', s, s[0].toUpperCase() + s.slice(1), () => { if (shown === s) return choose(9, null); choose(1, s); });
+/** Fade the picture back; the biggest gets an orange line, every other one of the same shape is blue. */
+function point() {
+  const k = view.width / cam.w, X = x => (x - cam.x) * k + view.width / 2, Y = y => view.height / 2 - (y - cam.y) * k;
+  const trace = it => { g.beginPath(); it.line.forEach((p, i) => (i ? g.lineTo(X(p[0]), Y(p[1])) : g.moveTo(X(p[0]), Y(p[1])))); g.closePath(); };
+  g.fillStyle = 'rgba(251,240,217,.62)'; g.fillRect(0, 0, view.width, view.height);
+  const all = PLAN.items.filter(i => i.shape === shown);
+  g.lineJoin = 'round';
+  for (const it of all) if (!it.isBig) { trace(it); g.fillStyle = '#1c5ba6'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.5 * dpr; g.stroke(); }
+  trace(PLAN.big[shown]); g.strokeStyle = '#1b1320'; g.lineWidth = 9 * dpr; g.stroke(); g.strokeStyle = '#f2931d'; g.lineWidth = 5.5 * dpr; g.stroke();
+}
+function fit() {
+  W = innerWidth; H = innerHeight; dpr = Math.min(2, devicePixelRatio || 1);
+  view.width = Math.round(W * dpr); view.height = Math.round(H * dpr);
+  base = {}; shots = []; fresh = true;
+}
+let resized;
+addEventListener('resize', () => { const whole = cam.w > homeW() * 0.98; view.width = Math.round(innerWidth * dpr); view.height = Math.round(innerHeight * dpr); fresh = true; clearTimeout(resized); resized = setTimeout(() => { fit(); if (whole) whole_(); }, 120); });
+const whole_ = () => Object.assign(cam, { x: 0, y: homeY(), w: homeW() });
+fit(); whole_(); choose(9, null);
+requestAnimationFrame(frame);
+window.mock = { cam, state: () => ({ busy, shots: shots.map(s => [s.cam.w, s.sharp, s.level]), w: cam.w }) };
+}
+</script>
+</body>
+</html>
