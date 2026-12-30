@@ -64,6 +64,14 @@ The second mockup filled every shape with copies of itself, but a program chose 
 
 **Lesson: decide everything in the drawing, then apply one rule without exceptions.** If you want something repeated somewhere, put that shape there in the plan. And test it on the finished picture: the code looked uniform, but small shapes had lines that were too thick, which hid part of what they held.
 
+## Endless in both directions (30 December)
+
+Both the second and the third mockup became endless pages, with one engine: [`endless`](../endless/README.md). Three things learned:
+
+- **A fractal that always leads somewhere needs shapes that lead back.** Where a petal holds only petals, it is petals for ever. In the one-rule drawing nearly every way in leads back to a whole peacock. This only became clear by diving in and watching.
+- **Tiny shapes should be painted in their average colour,** not in their own. Then nothing flashes when they grow and open up.
+- **Check why a test fails before changing its limit.** Twice a comparison was slightly over. Once the limit was too strict, once the test was looking at blank paper beside the drawing. A guess ("it is only the finest details") had been wrong.
+
 ## The black flicker
 
 During a dive, the screen began flashing black and white. It could not be reproduced on the test machine, which has no graphics chip, so **this explanation is a well-supported guess, not a proven cause**:

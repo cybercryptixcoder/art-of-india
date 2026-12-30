@@ -1,0 +1,1766 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One-rule peacock, endless</title>
+<meta name="description" content="A Madhubani-style peacock you can zoom into, and out of, for ever, made from one drawing and one rule: every shape holds whatever the biggest one of that shape holds.">
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { color-scheme: light; margin: 0; background: #14305c; color: #1b1320; font: 500 15px/1.4 system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+  canvas:active { cursor: grabbing; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 14px; width: max-content; max-width: calc(100% - 12px); margin: auto; display: flex; align-items: center; gap: 4px; padding: 6px; border-radius: 30px; background: #fbf0d9; box-shadow: 0 0 0 2px #1b1320; transition: opacity .5s; }
+  #depth { position: fixed; left: 0; right: 0; bottom: 84px; width: max-content; margin: auto; padding: 3px 13px; border-radius: 20px; background: #1b1320; color: #fbf0d9; font-variant-numeric: tabular-nums; pointer-events: none; }
+  #depth:empty { display: none; }
+  #depth sup { font-size: .75em; line-height: 0; }
+  button { font: inherit; color: inherit; background: none; border: 0; border-radius: 99px; min-width: 44px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+  button:hover { background: #f0dfbd; }
+  button:focus-visible { outline: 3px solid #f2a81d; }
+  #dive { background: #17386b; color: #fbf0d9; min-width: 84px; }
+  #dive:hover { background: #1c5ba6; }
+  .sign { font-size: 22px; padding: 0; }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" role="img" aria-label="An endless peacock, made from one drawing and one rule: every shape holds whatever the biggest one of that shape holds. Drag to move, pinch or scroll to zoom."></canvas>
+<div id="depth" aria-live="off"></div>
+<div class="bar">
+  <button class="sign" id="out" aria-label="Zoom out">−</button>
+  <button class="sign" id="in" aria-label="Zoom in">+</button>
+  <button id="dive" aria-pressed="false">Dive</button>
+  <button id="home">Home</button>
+</div>
+<script id="engine" type="text/plain">const { HERE, move, then, undo } = (() => {
+// Placements: move, turn, mirror, resize, and nothing else. {x, y, s: scale, a: angle, m: 1, or -1 if mirrored}
+
+const HERE = { x: 0, y: 0, s: 1, a: 0, m: 1 };
+const move = (T, x, y) => {
+  const c = Math.cos(T.a),
+    n = Math.sin(T.a),
+    X = T.m * x;
+  return [T.x + T.s * (X * c + y * n), T.y + T.s * (-X * n + y * c)];
+};
+/** Do B, then A. */
+const then = (A, B) => {
+  const [x, y] = move(A, B.x, B.y);
+  return { x, y, s: A.s * B.s, a: (A.a + A.m * B.a) % (2 * Math.PI), m: A.m * B.m };
+};
+/** The placement that takes A back. */
+const undo = A => {
+  const T = { x: 0, y: 0, s: 1 / A.s, a: -A.m * A.a, m: A.m },
+    [x, y] = move(T, A.x, A.y);
+  return { ...T, x: -x, y: -y };
+};
+
+
+return { HERE, move, then, undo };
+})();
+const { world } = (() => {
+// Gets a design ready to be painted and travelled through.
+//
+// A design is a set of shapes, each with a list of what it holds: {id, T: where, look: how it is coloured there}. That list
+// never ends up at a "last" shape, because a feather holds feathers. So there is no bottom, and no top either: the whole
+// picture is itself a feather that can lie in a bigger one.
+//
+// "look" is a number that stands for a colour set, a tone and so on. kid.look[l] = the look of a kid in a shape with look l.
+
+
+
+const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+
+function world({ shapes, looks, ink, colour, pen, whole }) {
+  const S = {};
+  for (const id in shapes) {
+    const { out, kids } = shapes[id],
+      xs = out.map(p => p[0]),
+      ys = out.map(p => p[1]),
+      c = [(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2];
+    let area = 0,
+      round = 0;
+    out.forEach((p, i) => {
+      const q = out[(i + 1) % out.length];
+      area += (p[0] * q[1] - q[0] * p[1]) / 2;
+      round += Math.hypot(q[0] - p[0], q[1] - p[1]);
+    });
+    S[id] = {
+      id,
+      out,
+      c, // middle
+      r: Math.max(...out.map(p => Math.hypot(p[0] - c[0], p[1] - c[1]))), // everything lies within r of the middle
+      area: Math.abs(area),
+      round,
+      pen: Array.from({ length: looks }, (_, l) => pen(id, l)),
+      kids: kids.map((k, i) => ({ ...k, i, back: undo(k.T) })),
+      leads: true,
+    };
+  }
+  // Does a shape lead on for ever? A beak holds nothing, so it does not: nobody should be steered into it.
+  for (let again = true; again; ) {
+    again = false;
+    for (const id in S) if (S[id].leads && !S[id].kids.some(k => S[k.id].leads)) (S[id].leads = false), (again = true);
+  }
+
+  // What can be found inside a shape, however deep? From some shapes there is a way back to a whole peacock, from others not:
+  // where a petal holds only petals, it is petals for ever.
+  for (const id in S) {
+    const found = new Set(),
+      todo = [id];
+    while (todo.length) for (const k of S[todo.pop()].kids) if (!found.has(k.id)) found.add(k.id), todo.push(k.id);
+    S[id].reach = found.size;
+    S[id].returns = found.has(whole.id);
+  }
+
+  // The average colour of each shape, with all that is in it. A shape too small to make out is painted in this colour, so that
+  // nothing jumps when it grows and its contents appear.
+  const seen = {}, // `${id} ${look}` that can really occur
+    list = [],
+    visit = (id, l) => {
+      const key = id + ' ' + l;
+      if (seen[key]) return;
+      seen[key] = { id, l, fill: hex(colour(id, l)), mean: hex(colour(id, l)) };
+      list.push(seen[key]);
+    };
+  for (const l of whole.looks) visit(whole.id, l);
+  for (let i = 0; i < list.length; i++) for (const k of S[list[i].id].kids) visit(k.id, k.look[list[i].l]);
+  const black = hex(ink);
+  for (let round = 0; round < 12; round++)
+    for (const it of list) {
+      const o = S[it.id],
+        sum = it.fill.map(v => v * o.area);
+      for (const k of o.kids) {
+        const kid = S[k.id],
+          m = seen[k.id + ' ' + k.look[it.l]].mean,
+          s2 = k.T.s * k.T.s,
+          line = kid.round * kid.pen[k.look[it.l]];
+        for (let j = 0; j < 3; j++)
+          sum[j] += s2 * (kid.area * (m[j] - it.fill[j]) + line * (black[j] - m[j] / 2 - it.fill[j] / 2));
+      }
+      it.mean = sum.map(v => Math.max(0, Math.min(255, v / o.area)));
+    }
+  for (const id in S) (S[id].fill = []), (S[id].mean = []);
+  for (const { id, l, mean } of list) {
+    S[id].fill[l] = colour(id, l);
+    S[id].mean[l] = '#' + mean.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  }
+
+  // Ways out: all the places in the picture where the whole picture lies the right way up and is not too small. Zooming out
+  // uses one of them to find out what is around.
+  const exits = [],
+    look = (id, T, path) => {
+      for (const k of S[id].kids) {
+        const U = then(T, k.T),
+          way = [...path, k.i];
+        if (k.id === whole.id) {
+          if (Math.abs(Math.sin(U.a / 2)) < 0.01 && U.s > 0.1) exits.push(way);
+        } else if (way.length < 4 && k.id !== id) look(k.id, U, way);
+      }
+    };
+  look(whole.id, HERE, []);
+  return { S, ink, whole, exits, looks: list };
+}
+
+
+return { world };
+})();
+const { painter } = (() => {
+// Paints one part of the picture at one size.
+//
+// It does only work that can be seen. A shape outside the part is skipped with everything in it, and a shape too small to
+// make out becomes a dot of its average colour. So the cost depends on the size of the screen, never on how deep you are.
+//
+// Small copies of the same shape are everywhere, and at the size of a fingernail they are full of tiny things. Each is drawn
+// once from its shapes at that size, and then used like a stamp.
+
+
+
+// ---- Outlines ----
+// An outline is a list of points. Joined by straight lines it would show corners once it is enlarged enough, so each piece
+// is a curve instead: it leaves a point in the same direction in which the piece before it arrived. Only a real corner,
+// where the outline turns sharply, stays a corner.
+const SHARP = Math.cos((28 * Math.PI) / 180);
+/** For each point: the curve to the next one, as the two handles of a Bezier curve [x1, y1, x2, y2]. */
+function curves(out) {
+  const n = out.length,
+    to = out.map((p, i) => {
+      const q = out[(i + 1) % n],
+        L = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1e-12;
+      return [(q[0] - p[0]) / L, (q[1] - p[1]) / L, L];
+    }),
+    ways = out.map((_, i) => {
+      const a = to[(i + n - 1) % n],
+        b = to[i];
+      if (a[0] * b[0] + a[1] * b[1] < SHARP) return null; // a corner
+      // the direction of the circle through this point and its neighbours
+      const x = a[0] * b[2] + b[0] * a[2],
+        y = a[1] * b[2] + b[1] * a[2],
+        L = Math.hypot(x, y);
+      return [x / L, y / L];
+    });
+  return out.map((p, i) => {
+    const q = out[(i + 1) % n],
+      [dx, dy, L] = to[i],
+      a = ways[i] || [dx, dy],
+      b = ways[(i + 1) % n] || [dx, dy],
+      turn = Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1]))),
+      h = turn < 1e-4 ? L / 3 : ((4 / 3) * Math.tan(turn / 4) * L) / (2 * Math.sin(turn / 2)); // right for a piece of a circle
+    return [p[0] + a[0] * h, p[1] + a[1] * h, q[0] - b[0] * h, q[1] - b[1] * h];
+  });
+}
+
+/**
+ * A shape far larger than the screen. Canvas works with short numbers and would draw it in the wrong place. So its points are
+ * placed here in full precision, curves near the screen are cut into short lines, and only the part near the screen is kept.
+ */
+function huge(o, place, W, H, lw) {
+  const e = lw / 2 + 8,
+    X0 = -e,
+    Y0 = -e,
+    X1 = W + e,
+    Y1 = H + e,
+    n = o.out.length,
+    Q = o.out.map(p => place(p[0], p[1])),
+    points = [];
+  const cut = (a, b, c, d, deep) => {
+    // the curve lies within its four points: if these are off the screen, or in line, a straight line will do
+    if (
+      deep > 24 ||
+      Math.max(a[0], b[0], c[0], d[0]) < X0 ||
+      Math.min(a[0], b[0], c[0], d[0]) > X1 ||
+      Math.max(a[1], b[1], c[1], d[1]) < Y0 ||
+      Math.min(a[1], b[1], c[1], d[1]) > Y1 ||
+      Math.abs(a[0] - 2 * b[0] + c[0]) +
+        Math.abs(a[1] - 2 * b[1] + c[1]) +
+        Math.abs(b[0] - 2 * c[0] + d[0]) +
+        Math.abs(b[1] - 2 * c[1] + d[1]) <
+        0.2
+    )
+      return void points.push(a);
+    const mid = (p, q) => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2],
+      ab = mid(a, b),
+      bc = mid(b, c),
+      cd = mid(c, d),
+      l = mid(ab, bc),
+      r = mid(bc, cd),
+      m = mid(l, r);
+    cut(a, ab, l, m, deep + 1);
+    cut(m, r, cd, d, deep + 1);
+  };
+  o.curves.forEach((h, i) => cut(Q[i], place(h[0], h[1]), place(h[2], h[3]), Q[(i + 1) % n], 0));
+
+  let R = points;
+  for (const [i, lim, sign] of [
+    [0, X0, 1],
+    [0, X1, -1],
+    [1, Y0, 1],
+    [1, Y1, -1],
+  ]) {
+    const next = [];
+    for (let j = 0; j < R.length; j++) {
+      const a = R[j],
+        b = R[(j + 1) % R.length],
+        A = (a[i] - lim) * sign,
+        B = (b[i] - lim) * sign;
+      if (A >= 0) next.push(a);
+      if (A >= 0 !== B >= 0) next.push([a[0] + ((b[0] - a[0]) * A) / (A - B), a[1] + ((b[1] - a[1]) * A) / (A - B)]);
+    }
+    R = next;
+  }
+  const area = new Path2D(),
+    edge = new Path2D();
+  R.forEach((p, i) => (i ? area.lineTo(p[0], p[1]) : area.moveTo(p[0], p[1])));
+  let last = null;
+  for (let j = 0; j < points.length; j++) {
+    const a = points[j],
+      b = points[(j + 1) % points.length],
+      d = [b[0] - a[0], b[1] - a[1]];
+    let t0 = 0,
+      t1 = 1;
+    for (const [p, q] of [
+      [-d[0], a[0] - X0],
+      [d[0], X1 - a[0]],
+      [-d[1], a[1] - Y0],
+      [d[1], Y1 - a[1]],
+    ]) {
+      if (!p) {
+        if (q < 0) t0 = 2;
+        continue;
+      }
+      if (p < 0) t0 = Math.max(t0, q / p);
+      else t1 = Math.min(t1, q / p);
+    }
+    if (t0 < t1) {
+      if (t0 > 0 || last !== a) edge.moveTo(a[0] + d[0] * t0, a[1] + d[1] * t0);
+      edge.lineTo(a[0] + d[0] * t1, a[1] + d[1] * t1);
+      last = t1 === 1 ? b : null;
+    }
+  }
+  return { area, edge, empty: R.length < 3 };
+}
+
+/**
+ * @returns paint(g, job): how many shapes were drawn.   g = canvas context. job = {
+ *   id, look, T   the shape that fills this whole part of the picture, and where it is (see travel.mjs)
+ *   left, top     the corner of the part, in the units that T leads to; y points up
+ *   k             pixels per unit
+ *   W, H          size of the part in pixels
+ *   small         do not look inside shapes that reach less than this many pixels from their middle }
+ */
+function painter({ S, ink }) {
+  const paths = {};
+  /** The outline as a path. A small one is made of a few straight lines, a large one of curves. Made when first needed. */
+  const outline = (o, r) => {
+    const size = r < 4 ? 10 : r < 12 ? 24 : r < 60 ? 90 : 1e9,
+      key = o.id + size;
+    if (!paths[key]) {
+      const p = (paths[key] = new Path2D()),
+        { out } = o,
+        step = Math.max(1, Math.floor(out.length / size));
+      p.moveTo(out[0][0], out[0][1]);
+      if (size === 1e9) (o.curves ||= curves(out)).forEach((h, i) => p.bezierCurveTo(...h, ...out[(i + 1) % out.length]));
+      else for (let i = step; i < out.length; i += step) p.lineTo(out[i][0], out[i][1]);
+      p.closePath();
+    }
+    return paths[key];
+  };
+
+  const stamps = {},
+    BIGGEST = 32; // pixels from the middle to the edge
+  /** A stamp of a shape, at most 1.4 times larger than needed: {canvas, half: half its width, in units of the shape}. */
+  const stamp = (o, look, r) => {
+    const step = Math.floor(2 * Math.log2(BIGGEST / r)), // 0 for the biggest, then each 1.4 times smaller
+      key = o.id + ' ' + look + ' ' + step;
+    if (stamps[key]) return stamps[key];
+    const R = BIGGEST / 2 ** (step / 2),
+      s = R / o.r,
+      half = Math.ceil(R + (o.pen[look] * s) / 2) + 1,
+      canvas = new OffscreenCanvas(2 * half, 2 * half);
+    // upside down, since y points up in a shape
+    const T = { x: -o.c[0] * s, y: o.c[1] * s, s, a: Math.PI, m: -1 };
+    draw(
+      canvas.getContext('2d', { willReadFrequently: true }),
+      [[o.id, look, T]],
+      -half,
+      half,
+      1,
+      2 * half,
+      2 * half,
+      1.4,
+      false,
+    );
+    return (stamps[key] = { canvas, half: half / s });
+  };
+
+  /** Draw a few shapes, each [id, look, T], with all that is in them. */
+  function draw(g, list, left, top, k, W, H, small, stamping) {
+    let drawn = 0;
+    const shape = (id, look, T) => {
+      const o = S[id],
+        z = T.s * k, // pixels per unit of this shape
+        r = o.r * z;
+      if (r < small * 0.28) return;
+      const c = Math.cos(T.a),
+        n = Math.sin(T.a),
+        mx = (T.x + T.s * (T.m * o.c[0] * c + o.c[1] * n) - left) * k,
+        my = (top - T.y - T.s * (-T.m * o.c[0] * n + o.c[1] * c)) * k;
+      if (mx + r < -2 || mx - r > W + 2 || my + r < -2 || my - r > H + 2) return;
+      const lw = o.pen[look] * z,
+        far =
+          r > 4000 &&
+          ((o.curves ||= curves(o.out)),
+          huge(
+            o,
+            (X, Y) => [(T.x + T.s * (T.m * X * c + Y * n) - left) * k, (top - T.y - T.s * (-T.m * X * n + Y * c)) * k],
+            W,
+            H,
+            lw,
+          ));
+      if (far && far.empty) return;
+      const ready = () =>
+          far
+            ? g.setTransform(1, 0, 0, 1, 0, 0)
+            : g.setTransform(z * T.m * c, z * T.m * n, z * n, -z * c, (T.x - left) * k, (top - T.y) * k),
+        path = far ? far.area : outline(o, r),
+        open = r > small;
+      ready();
+      if (stamping && open && r < BIGGEST && o.kids.length > 4) {
+        const { canvas, half } = stamp(o, look, r);
+        g.drawImage(canvas, o.c[0] - half, o.c[1] - half, 2 * half, 2 * half);
+        drawn++;
+        return;
+      }
+      g.fillStyle = open ? o.fill[look] : o.mean[look];
+      g.fill(path);
+      drawn++;
+      if (open && o.kids.length) {
+        for (const kid of o.kids) shape(kid.id, kid.look[look], then(T, kid.T));
+        ready();
+      }
+      if (lw < 0.07) return;
+      g.lineWidth = far ? lw : lw / z;
+      g.stroke(far ? far.edge : path);
+    };
+    g.lineJoin = g.lineCap = 'round';
+    g.strokeStyle = ink;
+    for (const [id, look, T] of list) shape(id, look, T);
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    return drawn;
+  }
+
+  return function paint(g, { id, look, T, left, top, k, W, H, small = 2.2 }) {
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.fillStyle = S[id].fill[look];
+    g.fillRect(0, 0, W, H);
+    const kids = S[id].kids.map(kid => [kid.id, kid.look[look], then(T, kid.T)]);
+    return draw(g, kids, left, top, k, W, H, small, !globalThis.NO_STAMPS);
+  };
+}
+
+
+return { painter };
+})();
+const { traveller, pick } = (() => {
+// Knows where you are, however deep that is.
+//
+// Numbers in a computer have about 16 digits, so a position measured from the very first peacock is useless after a zoom of
+// a million billion times. So nothing is measured from there. You are always "in some shape": the smallest one that fills
+// the whole screen. Its place is kept in ordinary numbers, everything outside it is only remembered as a way back, and when
+// a shape inside it grows to fill the screen, that one takes over. Zooming out does the same the other way.
+//
+// Since every feather holds the whole picture, there is always a next shape, in both directions.
+//
+// A place is {id, look, up: the place around it, kid: which of its kids this is}. T (always kept apart from it) says where
+// that shape lies on the screen: units there are pixels, 0,0 is the middle, y points up.
+
+
+
+/** A fixed number from 0 to 1 for each pair. The same every time: nothing here is left to chance. */
+const pick = (a, b) => {
+  let h = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x7f4a7c15, 0xc2b2ae35);
+  h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
+  h = Math.imul(h ^ (h >>> 13), 0x297a2d39);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+function traveller({ S, whole, exits }) {
+  // ---- small geometry ----
+  const inside = (o, x, y) => {
+    let c = false;
+    for (let Q = o.out, i = 0, j = Q.length - 1; i < Q.length; j = i++)
+      if (Q[i][1] > y !== Q[j][1] > y && x < ((Q[j][0] - Q[i][0]) * (y - Q[i][1])) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c;
+    return c;
+  };
+  /** The point of an outline nearest to x, y: [distance, x, y]. */
+  const nearest = (o, x, y) => {
+    let best = Infinity,
+      bx = 0,
+      by = 0;
+    for (let Q = o.out, i = 0; i < Q.length; i++) {
+      const a = Q[i],
+        b = Q[(i + 1) % Q.length],
+        dx = b[0] - a[0],
+        dy = b[1] - a[1],
+        t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))),
+        px = a[0] + dx * t,
+        py = a[1] + dy * t,
+        d = (px - x) ** 2 + (py - y) ** 2;
+      if (d < best) (best = d), (bx = px), (by = py);
+    }
+    return [Math.sqrt(best), bx, by];
+  };
+  /** The roomiest spot in a shape: {x, y, r: how far its edge is}. Worked out when first needed. */
+  const roomiest = o => {
+    if (o.room) return o.room;
+    let best = { x: o.c[0], y: o.c[1], r: 0 };
+    for (let step = o.r / 8, x0 = o.c[0], y0 = o.c[1], n = 8; step > o.r / 200; step /= 4, x0 = best.x, y0 = best.y, n = 4)
+      for (let i = -n; i <= n; i++)
+        for (let j = -n; j <= n; j++) {
+          const x = x0 + i * step,
+            y = y0 + j * step;
+          if (!inside(o, x, y)) continue;
+          const r = nearest(o, x, y)[0];
+          if (r > best.r) best = { x, y, r };
+        }
+    return (o.room = best);
+  };
+
+  // ---- places ----
+  const first = () => ({ id: whole.id, look: whole.looks[0], up: null, kid: -1, out: 0 });
+  /** The place around a place. If there is none yet, the whole picture turns out to be a feather in a bigger one. */
+  const around = p => {
+    if (p.up) return p.up;
+    const n = p.out || 0,
+      way = exits[Math.floor(pick(7, n) * exits.length)];
+    for (const look of whole.looks) {
+      let q = { id: whole.id, look, up: null, kid: -1, out: n + 1 };
+      for (const i of way) {
+        const kid = S[q.id].kids[i];
+        q = { id: kid.id, look: kid.look[q.look], up: q, kid: i };
+      }
+      if (q.look !== p.look) continue;
+      p.up = q.up;
+      p.kid = q.kid;
+      return p.up;
+    }
+    throw new Error('no way out');
+  };
+  const outward = (p, T) => {
+    const up = around(p);
+    return [up, then(T, S[up.id].kids[p.kid].back)];
+  };
+  const inward = (p, T, i) => {
+    const kid = S[p.id].kids[i];
+    return [{ id: kid.id, look: kid.look[p.look], up: p, kid: i }, then(T, kid.T)];
+  };
+  /** Does the shape fill the disc of radius r round x, y (in its own units), clear of its line? */
+  const fills = (o, look, x, y, r) =>
+    Math.hypot(x - o.c[0], y - o.c[1]) + r < o.r && inside(o, x, y) && nearest(o, x, y)[0] > r + o.pen[look] / 2;
+  const touches = (o, look, x, y, r) =>
+    Math.hypot(x - o.c[0], y - o.c[1]) < o.r + r + o.pen[look] && (inside(o, x, y) || nearest(o, x, y)[0] < r + o.pen[look] / 2);
+
+  /** The smallest shape that fills a box on the screen, given any place nearby. box = {x, y: middle, w, h} */
+  const enclosing = (p, T, box) => {
+    const R = Math.hypot(box.w, box.h) / 2;
+    const at = T => move(undo(T), box.x, box.y);
+    for (let i = 0; i < 400; i++) {
+      const [x, y] = at(T);
+      if (fills(S[p.id], p.look, x, y, R / T.s)) break;
+      [p, T] = outward(p, T);
+    }
+    deeper: for (let i = 0; i < 4000; i++) {
+      const { kids } = S[p.id],
+        [x, y] = at(T),
+        r = R / T.s;
+      for (let j = kids.length - 1; j >= 0; j--) {
+        const k = kids[j],
+          o = S[k.id],
+          [X, Y] = move(k.back, x, y),
+          rr = r / k.T.s,
+          look = k.look[p.look];
+        if (Math.hypot(X - o.c[0], Y - o.c[1]) > o.r + rr + o.pen[look]) continue;
+        if (fills(o, look, X, Y, rr)) {
+          [p, T] = inward(p, T, j);
+          continue deeper;
+        }
+        if (touches(o, look, X, Y, rr)) break; // drawn on top of whatever comes before it, and it does not fill the box
+      }
+      break;
+    }
+    return [p, T];
+  };
+
+  /**
+   * Zooming needs a point that stays where it is. Under the pointer there may be plain colour or a black line, and zooming
+   * into that for ever would show nothing else. So this returns the nearest point to x, y that lies in a shape, in a shape,
+   * in a shape, all the way down to where nothing can be told apart any more. Usually that is a few pixels away.
+   */
+  const footing = (p, T, x, y) => {
+    let [X, Y] = move(undo(T), x, y),
+      id = p.id,
+      M = T;
+    for (let i = 0; i < 60 && S[id].r * M.s > 0.4; i++) {
+      let best = null,
+        close = Infinity;
+      const { kids } = S[id];
+      for (let j = kids.length - 1; j >= 0; j--) {
+        const k = kids[j],
+          o = S[k.id];
+        if (!o.leads) continue;
+        const [u, v] = move(k.back, X, Y),
+          // on plain colour, rather go to a shape from which there is a way back to a whole peacock
+          pull = k.T.s * (S[id].returns && !o.returns ? 2.5 : 1),
+          far = Math.max(0, Math.hypot(u - o.c[0], v - o.c[1]) - o.r) * pull;
+        if (far >= close) continue;
+        if (!far && inside(o, u, v)) {
+          best = { k, o, u, v, in: true };
+          break;
+        }
+        const [d, nx, ny] = nearest(o, u, v);
+        if (d * pull < close) (close = d * pull), (best = { k, o, u, v, nx, ny });
+      }
+      const { k, o } = best,
+        room = roomiest(o),
+        edge = best.in ? nearest(o, best.u, best.v) : [0, best.nx, best.ny],
+        want = 0.12 * room.r;
+      let [u, v] = [best.u, best.v];
+      if (edge[0] < want) {
+        // too near the edge, or outside: step in a little, towards the roomiest spot
+        const dx = room.x - edge[1],
+          dy = room.y - edge[2],
+          len = Math.hypot(dx, dy) || 1;
+        for (let t = want; ; t *= 1.5) {
+          if (t >= len) {
+            [u, v] = [room.x, room.y];
+            break;
+          }
+          u = edge[1] + (dx / len) * t;
+          v = edge[2] + (dy / len) * t;
+          if (inside(o, u, v) && nearest(o, u, v)[0] >= want * 0.6) break;
+        }
+      }
+      [X, Y, id, M] = [u, v, k.id, then(M, k.T)];
+    }
+    return move(M, X, Y);
+  };
+
+  // ---- the dive ----
+  /** How good each kid of a shape is to dive into: large, well away from the line around it, and with a lot to find in it. */
+  const worth = id => {
+    if (S[id].worth) return S[id].worth;
+    const back = S[id].kids.some(k => S[k.id].returns);
+    return (S[id].worth = S[id].kids.map(k => {
+      const o = S[k.id];
+      if (!o.leads || (back && !o.returns)) return 0;
+      const heart = roomiest(o),
+        [x, y] = move(k.T, heart.x, heart.y),
+        clear = Math.min(1, nearest(S[id], x, y)[0] / roomiest(S[id]).r);
+      return ((o.r * k.T.s) / S[id].r) ** 0.8 * clear ** 1.5 * (o.reach / S[id].reach);
+    }));
+  };
+  /** Which kid to dive into next. Also prefers what keeps the bird upright and what has not been seen lately. */
+  const choose = (id, T, recent, dive, n) => {
+    let best = -1,
+      most = -1;
+    worth(id).forEach((w, i) => {
+      if (!w) return;
+      const k = S[id].kids[i],
+        a = T.a + T.m * k.T.a,
+        tilt = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))),
+        likes = w * Math.exp(-1.1 * tilt) * 0.2 ** recent.filter(r => r === k.id).length,
+        score = pick(dive * 977 + n, i) ** (1 / Math.max(likes, 1e-9)); // a fair draw in which each kid has "likes" tickets
+      if (score > most) (most = score), (best = i);
+    });
+    return best;
+  };
+  /**
+   * A dive follows a path: kid, kid of that kid, and so on. All of them close in on a single point, and zooming in on
+   * exactly that point needs no sideways steering at all.
+   */
+  const diver = (p, T, dive) => {
+    let path = [],
+      n = 0,
+      at = p,
+      recent = [];
+    // start with what is in the middle of the screen, as long as it is large
+    {
+      let [q, M] = [p, T];
+      for (let i = 0; i < 40; i++) {
+        const [x, y] = footing(q, M, 0, 0),
+          j = S[q.id].kids.findLastIndex(k => S[k.id].leads && inside(S[k.id], ...move(k.back, ...move(undo(M), x, y))));
+        if (j < 0) break;
+        const [a, b] = inward(q, M, j);
+        if (S[a.id].r * b.s < 150 || (S[q.id].returns && !S[a.id].returns)) break;
+        path.push(j);
+        [q, M] = [a, b];
+      }
+    }
+    return {
+      /** Where the path leads, on the screen. */
+      goal(p, T) {
+        if (p !== at) {
+          // the camera has gone over to another shape: usually the next one on the path
+          const line = [];
+          let q = p;
+          while (q && q !== at) line.unshift(q.kid), (q = q.up);
+          if (q === at && line.every((k, i) => k === path[i])) path.splice(0, line.length);
+          else {
+            let back = [];
+            for (q = at; q && q !== p; q = q.up) back.unshift(q.kid);
+            if (q === p) path = [...back, ...path];
+            else path = [];
+          }
+          at = p;
+        }
+        let M = T,
+          { id, look } = p;
+        for (let i = 0; i < 60; i++) {
+          if (i === path.length) {
+            const j = choose(id, M, recent, dive, n++);
+            path.push(j);
+            recent = [S[id].kids[j].id, ...recent].slice(0, 6);
+          }
+          const k = S[id].kids[path[i]];
+          [id, look, M] = [k.id, k.look[look], then(M, k.T)];
+          if (S[id].r * M.s < 0.02) break;
+        }
+        return move(M, S[id].c[0], S[id].c[1]);
+      },
+    };
+  };
+
+  return { first, around, outward, inward, enclosing, footing, diver, roomiest: id => roomiest(S[id]), HERE };
+}
+
+
+return { traveller, pick };
+})();
+const DESIGN = (() => {
+const { SHAPES, PEN, plan } = (() => {
+// THE PLAN. Level 1 of the drawing, and nothing else. Every decision about this picture is made in this file.
+//
+// It is a list of shapes placed on paper, drawn once. Nothing here repeats itself and nothing here knows about the rule.
+//
+// Four shapes are used again and again: feather, circle, eye, leaf. Each time they are used they are exactly the same
+// shape, only moved, turned, mirrored or resized. The biggest one of each is the one that is drawn in full:
+//
+//   feather   the outline of the whole picture. It holds everything.
+//   circle    the disc behind her head. It holds the bird's head, her crest, the rays and the pearls.
+//   eye       her eye. It holds the iris, which is a circle.
+//   leaf      the big leaf at the bottom. It holds a leaf, a circle and a smaller leaf.
+//
+// Every other feather, circle, eye and leaf is left EMPTY here. rule.mjs fills them.
+// Three shapes are used only once: head, beak, body.
+//
+// Units: the picture is 100 tall, its tip is at 0,0, and y points up. Angles are in degrees, clockwise from up.
+
+const RAD = Math.PI / 180;
+const H = [0, 57]; // middle of the feather's eye, and of the fan
+const RING = 18.9; // radius of the disc behind the head; the fan grows from it
+const polar = (deg, r, c = H) => [c[0] + r * Math.sin(deg * RAD), c[1] + r * Math.cos(deg * RAD)];
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+const mirror = pts => pts.map(([x, y, k]) => [-x, y, k]);
+
+// ---- Curves. Every curve is a list of points. ----
+const bez = (a, b, c, d, n) =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const t = i / n,
+      u = 1 - t;
+    return [0, 1].map(k => u * u * u * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t * t * t * d[k]);
+  });
+const arc = (c, r, a0, a1, n) => Array.from({ length: n + 1 }, (_, i) => polar(a0 + ((a1 - a0) * i) / n, r, c));
+/** Join curves that follow on from each other. */
+const join = (...curves) => curves.flatMap((c, i) => (i ? c.slice(1) : c));
+/** Smooth line through points. A third value of 1 makes a corner. */
+function through(P, n) {
+  const parts = [];
+  for (let i = 0; i < P.length - 1; i++) {
+    const a = P[Math.max(0, i - 1)],
+      b = P[i],
+      c = P[i + 1],
+      d = P[Math.min(P.length - 1, i + 2)],
+      t1 = b[2] ? [(c[0] - b[0]) / 3, (c[1] - b[1]) / 3] : [(c[0] - a[0]) / 6, (c[1] - a[1]) / 6],
+      t2 = c[2] ? [(c[0] - b[0]) / 3, (c[1] - b[1]) / 3] : [(d[0] - b[0]) / 6, (d[1] - b[1]) / 6];
+    parts.push(bez(b, [b[0] + t1[0], b[1] + t1[1]], [c[0] - t2[0], c[1] - t2[1]], c, n));
+  }
+  return join(...parts);
+}
+/** The feather's outline: a circle drawn out into a curved tip. Clockwise, from the tip and back to it. */
+function drop(R, tip, n) {
+  const a = 118,
+    p = polar(-a, R),
+    k = R * 0.5,
+    left = bez(
+      [0, tip],
+      [-R * 0.13, tip + R * 0.16],
+      [p[0] - Math.cos(a * RAD) * k, p[1] - Math.sin(a * RAD) * k],
+      p,
+      Math.ceil(n / 4),
+    );
+  return join(left, arc(H, R, -a, a, n), mirror(left).reverse());
+}
+/** Where a curve crosses height y. */
+const xAt = (pts, y) => {
+  for (let i = 1; i < pts.length; i++)
+    if ((pts[i - 1][1] - y) * (pts[i][1] - y) <= 0 && pts[i][1] !== pts[i - 1][1])
+      return mix(pts[i - 1], pts[i], (y - pts[i - 1][1]) / (pts[i][1] - pts[i - 1][1]))[0];
+  return null;
+};
+/** The point of a line nearest to p. Whatever hangs from a line must start exactly on it. */
+const on = (line, p) =>
+  line.reduce((a, b) => (Math.hypot(b[0] - p[0], b[1] - p[1]) < Math.hypot(a[0] - p[0], a[1] - p[1]) ? b : a));
+
+// ---- The four shapes, in a size and position of their own ----
+const lens = 0.27; // half height of the eye, if it is 1 wide
+const SHAPES = {
+  feather: drop(43, 0, 300), // 100 tall, tip at 0,0
+  circle: arc([0, 0], 1, 0, 360, 240), // radius 1, middle at 0,0
+  eye: join(
+    bez([-0.5, 0], [-0.27, lens * 1.33], [0.27, lens * 1.33], [0.5, 0], 90),
+    bez([0.5, 0], [0.27, -lens * 1.33], [-0.27, -lens * 1.33], [-0.5, 0], 90),
+  ), // 1 wide
+  leaf: join(bez([0, 0], [-0.66, 0.1], [-0.36, 0.6], [0, 1], 90), bez([0, 1], [0.36, 0.6], [0.66, 0.1], [0, 0], 90)), // 1 long, grows from 0,0
+};
+/** How thick the line of the biggest one is. On a smaller one it is thinner by just as much as the shape is smaller. */
+const PEN = { feather: 0.5, circle: 0.5, eye: 0.42, leaf: 0.42, head: 0.5, beak: 0.42, body: 0.5 };
+for (const k in SHAPES) SHAPES[k].pop(); // the last point is the first one again
+
+// feathers in the lower corners: which leaf of the border they hang from, their direction, their size
+const LOWER = [
+  [28, 0, 0.08],
+  [26, 48, 0.045],
+];
+
+/**
+ * Level 1.
+ * @returns {{shape, x, y, s, a, m, fill, pal?, turn?, out?}[]} what is on the paper: which shape, where (x, y), how large (s),
+ *   how it is turned (a) and mirrored (m); then only colours: a colour name, and a colour set: pal = use this set,
+ *   turn = use the next one, or the one after. out = the outline, for the shapes that are used once.
+ */
+function plan() {
+  const paper = [];
+  const put = (shape, p, deg, s, fill, more = {}) =>
+    paper.push({ shape, x: p[0], y: p[1], s, a: deg * RAD, m: 1, fill, ...more });
+  const once = (shape, out, fill) => paper.push({ shape, x: 0, y: 0, s: 1, a: 0, m: 1, fill, out });
+
+  // Shapes hang from the edge of a line, not from its middle, so that the line hides nothing of them.
+  // INK = from the middle to the edge of the thickest line.
+  const INK = 0.25,
+    clear = (p, deg, d = INK) => [p[0] + d * Math.sin(deg * RAD), p[1] + d * Math.cos(deg * RAD)];
+
+  // ---- the feather: the whole picture ----
+  put('feather', [0, 0], 0, 1, 'ground');
+
+  // ---- the border: leaves that grow inward from the outline ----
+  const edge = SHAPES.feather,
+    LEAF = 4.75,
+    tips = {}; // where the point of each leaf is, for things that hang from it
+  const border = [];
+  for (let k = -21; k <= 21; k++) border.push([polar(k * 5.5, 43), k * 5.5 + 180, k]);
+  // down the two sides, evenly spaced, as far as the big leaf allows
+  const side = edge.filter(p => p[0] > 0 && p[1] < polar(115.5, 43)[1]);
+  let from = polar(115.5, 43),
+    n = 22;
+  for (let i = 1; i < side.length - 1; i++) {
+    if (Math.hypot(side[i][0] - from[0], side[i][1] - from[1]) < 4.12) continue;
+    from = side[i];
+    if (from[1] < 9) break;
+    const d = [side[i + 1][0] - side[i - 1][0], side[i + 1][1] - side[i - 1][1]],
+      deg = Math.atan2(d[1], -d[0]) / RAD; // at right angles to the outline, inward
+    border.push([from, deg, n], [[-from[0], from[1]], -deg, -n]);
+    n++;
+  }
+  for (const [q, deg, k] of border) {
+    const p = clear(q, deg);
+    put('leaf', p, deg, LEAF, ['b1', 'b2', 'b3'][Math.abs(k) % 3]);
+    tips[k] = [p[0] + LEAF * Math.sin(deg * RAD), p[1] + LEAF * Math.cos(deg * RAD)];
+  }
+
+  // ---- the big leaf at the bottom, and what it holds ----
+  const BIG = 8.6,
+    FOOT = [0, BIG];
+  put('leaf', FOOT, 180, BIG, 'b2');
+  // from its foot down: a leaf, a circle resting on its point, and a smaller leaf below that
+  const leafIn = 0.39 * BIG,
+    bead = 0.155 * BIG,
+    top = BIG - PEN.leaf / 2,
+    point = top - leafIn - 0.1;
+  put('leaf', [0, top], 180, leafIn, 'b3');
+  put('circle', [0, point - bead], 0, bead, 'disc', { pal: 3 });
+  put('leaf', [0, point - 2 * bead - 0.02], 180, 0.165 * BIG, 'b1');
+
+  // ---- the circle behind her head ----
+  const sh = 157,
+    SL = polar(-sh, RING),
+    SR = polar(sh, RING),
+    chest = arc(H, RING, 360 - sh, sh, 40); // the bottom of the circle, from her left shoulder to her right
+  put('circle', H, 0, RING, 'disc');
+
+  // the fan: nine feathers growing from the circle, a leaf between each two
+  for (let f = -4; f <= 4; f++)
+    put('feather', polar(f * 33, RING + INK), f * 33, 0.188, 'ground', { turn: 1 + ((f + 4) % 2), m: f < 0 ? -1 : 1 });
+  for (const g of [-115.5, -82.5, -49.5, -16.5, 16.5, 49.5, 82.5, 115.5]) put('leaf', polar(g, RING + INK), g, 5.4, 'p1');
+  // small feathers hang from the tips of the border, in the gaps
+  [-21, -15, -9, -3, 3, 9, 15, 21].forEach((k, i) =>
+    put('feather', tips[k], k * 5.5 + 180, 0.056, 'ground', { turn: 1 + (i % 2) }),
+  );
+
+  // pearls round the inside of the circle, each touching the next
+  const STEP = 6.6,
+    t = Math.sin((STEP / 2) * RAD),
+    PEARL = ((RING - INK) * t) / (1 + t);
+  for (let k = -21; k <= 21; k++)
+    put('circle', polar(k * STEP, RING - INK - PEARL), 0, PEARL, k % 2 ? 'disc' : 'ground', k % 2 ? { pal: 3 } : { turn: 1 });
+  // rays grow from every other pearl; the crest needs the room at the top
+  for (let k = -20; k <= 20; k += 2)
+    if (Math.abs(k) > 7)
+      put('leaf', polar(k * STEP, RING - INK - 2 * PEARL - 0.09), k * STEP + 180, 3.7, (k / 2) % 2 ? 'r1' : 'r2');
+
+  // ---- the bird: her head and neck ----
+  const K = [5.5, 62.2], // where the beak meets the face
+    C = [4.7, 58.4],
+    throat = through(
+      [
+        [...SR, 1],
+        [5.5, 43.4],
+        [2.7, 47.6],
+        [1.6, 51.6],
+        [2.5, 55.6],
+        [...C, 1],
+      ],
+      14,
+    ),
+    nape = through(
+      [
+        [...K, 1],
+        [3.8, 64.7],
+        [0.4, 66.2],
+        [-3.4, 65.2],
+        [-5.7, 61.8],
+        [-5.6, 57.2],
+        [-4.8, 52.4],
+        [-5.4, 47.4],
+        [-6.6, 43],
+        [...SL, 1],
+      ],
+      14,
+    ),
+    bill = through(
+      [
+        [...C, 1],
+        [7.4, 58.9],
+        [10.6, 58.1, 1],
+        [8.5, 61],
+        [...K, 1],
+      ],
+      14,
+    ),
+    cheek = bez(C, [4.05, 59.6], [4.35, 61.2], K, 20); // the edge they share
+  once('head', join(throat, cheek, nape, chest).slice(0, -1), 'neck');
+  once('beak', join(bill, cheek.slice().reverse()).slice(0, -1), 'beak');
+
+  // her crest: five feathers
+  const back = nape.slice(0, nape.length >> 1);
+  for (const g of [-54, -27, 0, 27, 54]) {
+    const p = on(back, [0.1 + 5.9 * Math.sin(g * RAD), 60.4 + 5.9 * Math.cos(g * RAD)]);
+    put('feather', clear(p, g), g, 0.043, 'ground', { turn: g % 54 ? 2 : 1, m: g < 0 ? -1 : 1 });
+  }
+
+  // her eye, and the iris in it
+  const front = cheek.reduce((a, b) => (b[0] < a[0] ? b : a)),
+    WIDE = 8.3,
+    corner = front[0] - INK - 0.1;
+  put('eye', [corner - WIDE / 2, front[1]], 0, WIDE, 'white');
+  put('circle', [corner - WIDE / 2, front[1] + WIDE * lens - 0.22 - 1.82], 0, 1.82, 'disc', { pal: 3 });
+
+  // necklaces: eyes in a row, corner to corner
+  /** n eyes across, from the left edge to the right edge. bow = how far the middle hangs down. */
+  const row = (left, right, n, bow, fills) => {
+    const at = i => [
+      left[0] + ((right[0] - left[0]) * i) / n,
+      left[1] + ((right[1] - left[1]) * i) / n - bow * Math.sin((Math.PI * i) / n),
+    ];
+    for (let i = 0; i < n; i++) {
+      const a = at(i),
+        b = at(i + 1);
+      put(
+        'eye',
+        [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+        Math.atan2(a[1] - b[1], b[0] - a[0]) / RAD,
+        Math.hypot(b[0] - a[0], b[1] - a[1]),
+        fills[i % fills.length],
+      );
+    }
+  };
+  const half = nape.slice(nape.length >> 1);
+  [
+    [55.2, 3],
+    [52, 3],
+    [48.8, 3],
+    [45.4, 4],
+    [41.8, 4],
+  ].forEach(([y, n], i) =>
+    row([xAt(half, y) + INK, y], [xAt(throat, y) - INK, y], n, 0.35, i % 2 ? ['white', 'p1'] : ['p2', 'white']),
+  );
+
+  // ---- her body ----
+  const flankL = through(
+      [
+        [...FOOT, 1],
+        [-7.2, 13.4],
+        [-11.6, 20.4],
+        [-11.4, 28],
+        [-8.9, 34.6],
+        [...SL, 1],
+      ],
+      18,
+    ),
+    flankR = mirror(flankL).reverse();
+  once('body', join(flankL, chest, flankR).slice(0, -1), 'body');
+  const young = [0, FOOT[1] + 0.32];
+  put('feather', young, 0, 0.196, 'ground', { turn: 1 }); // the young one inside her stands on the same spot
+  for (const g of [-64, -32, 0, 32, 64])
+    put(
+      'leaf',
+      on(
+        SHAPES.feather.map(p => [p[0] * 0.196, young[1] + p[1] * 0.196]),
+        polar(g, 8.43, [0, young[1] + 11.17]),
+      ),
+      g,
+      3,
+      g % 64 ? 'p1' : 'p2',
+    );
+  const by = 34.6,
+    bx = xAt(flankL, by);
+  row([bx + INK, by], [-bx - INK, by], 5, -0.9, ['p1', 'p2']);
+  // leaves on her sides, outside and inside, at right angles to them
+  for (const [y, len, out, fill] of [
+    [31, 4, 1, 'l1'],
+    [31.2, 2.6, -1, 'l2'],
+  ]) {
+    const i = flankL.findIndex(p => p[1] >= y),
+      p = flankL[i],
+      d = [flankL[i + 1][0] - flankL[i - 1][0], flankL[i + 1][1] - flankL[i - 1][1]],
+      deg = Math.atan2(-d[1] * out, d[0] * out) / RAD;
+    const q = clear(p, deg);
+    put('leaf', q, deg, len, fill);
+    put('leaf', [-q[0], q[1]], -deg, len, fill);
+  }
+  for (const [k, deg, s] of LOWER) {
+    put('feather', tips[-k], deg, s, 'ground', { turn: 2 });
+    put('feather', tips[k], -deg, s, 'ground', { turn: 2, m: -1 });
+  }
+  return paper;
+}
+
+
+return { SHAPES, PEN, plan };
+})();
+const { read } = (() => {
+// THE RULE. One sentence, one function, no exceptions:
+//
+//     Every shape holds whatever the biggest one of that shape holds in the plan.
+//
+// Nothing in this file mentions a feather, an eye or any other shape by name, and nothing here chooses where a copy goes.
+// It reads the plan, sees which shape is the biggest of its kind and what lies inside it, and that is all it knows.
+
+
+
+// ---- Placements: move, turn, mirror, resize. {x, y, s: scale, a: angle, m: 1 or -1 if mirrored} ----
+const move = (T, [x, y]) => {
+  const c = Math.cos(T.a),
+    n = Math.sin(T.a),
+    X = T.m * x;
+  return [T.x + T.s * (X * c + y * n), T.y + T.s * (-X * n + y * c)];
+};
+/** Do B, then A. */
+const then = (A, B) => {
+  const [x, y] = move(A, [B.x, B.y]);
+  return { x, y, s: A.s * B.s, a: A.a + A.m * B.a, m: A.m * B.m };
+};
+/** The placement that takes A back. */
+const undo = A => {
+  const T = { x: 0, y: 0, s: 1 / A.s, a: -A.m * A.a, m: A.m },
+    [x, y] = move(T, [A.x, A.y]);
+  return { ...T, x: -x, y: -y };
+};
+
+const area = P => Math.abs(P.reduce((t, p, i) => t + p[0] * P[(i + 1) % P.length][1] - P[(i + 1) % P.length][0] * p[1], 0) / 2);
+const inside = (p, Q) => {
+  let c = false;
+  for (let i = 0, j = Q.length - 1; i < Q.length; j = i++)
+    if (Q[i][1] > p[1] !== Q[j][1] > p[1] && p[0] < ((Q[j][0] - Q[i][0]) * (p[1] - Q[i][1])) / (Q[j][1] - Q[i][1]) + Q[i][0])
+      c = !c;
+  return c;
+};
+
+/**
+ * Read the plan.
+ * @returns {{first: item, big: Object<string, item>, items: item[]}} first = the whole picture; big = the biggest of each shape.
+ *   Each item has gained: line (its outline on the paper), holds (what lies directly inside it), isBig, and to (the
+ *   placement that takes the biggest of its shape to this one).
+ */
+function read() {
+  const items = plan().map((it, id) => ({ ...it, id, line: (it.out || SHAPES[it.shape]).map(p => move(it, p)), holds: [] }));
+  const big = {};
+  for (const it of items) if (!big[it.shape] || it.s > big[it.shape].s) big[it.shape] = it;
+  for (const it of items) {
+    it.isBig = big[it.shape] === it;
+    it.to = then(it, undo(big[it.shape]));
+    it.size = area(it.line);
+  }
+  // what lies inside what: each shape belongs to the smallest one around it
+  let first = null;
+  for (const it of items) {
+    // a point well inside it, and a few near its edge drawn in a little, so that touching does not matter
+    const mid = [0, 1].map(k => it.line.reduce((t, p) => t + p[k], 0) / it.line.length),
+      test = it.line.filter((_, i) => i % 7 === 0).map(p => [p[0] + (mid[0] - p[0]) * 0.06, p[1] + (mid[1] - p[1]) * 0.06]);
+    const around = items.filter(
+      o => o !== it && o.size > it.size && test.filter(p => inside(p, o.line)).length > test.length * 0.95,
+    );
+    const home = around.sort((a, b) => a.size - b.size)[0];
+    if (home) home.holds.push(it);
+    else if (first) throw new Error('two shapes with nothing around them');
+    else first = it;
+  }
+  return { first, big, items };
+}
+
+/**
+ * What a shape holds. This line is the whole fractal.
+ */
+const holds = (big, item) => big[item.shape].holds;
+
+
+return { read };
+})();
+const { PALETTES, INK } = (() => {
+// Colours. Three sets that take turns, and one for the night, used only for the iris.
+// Neighbours differ in lightness, not only in hue.
+const ink = '#1b1320',
+  white = '#fdf3dc';
+const INK = ink;
+const PALETTES = [
+  {
+    ground: '#14305c',
+    b1: '#f2a81d',
+    b2: '#fdf3dc',
+    b3: '#d8432a',
+    disc: '#fbe0a4',
+    body: '#0f7b7d',
+    neck: '#1c5ba6',
+    beak: '#f2a81d',
+    p1: '#e2502c',
+    p2: '#f8c64a',
+    l1: '#e2502c',
+    l2: '#f8c64a',
+    r1: '#f2a81d',
+    r2: '#e2502c',
+    white,
+  },
+  {
+    ground: '#f4b32e',
+    b1: '#fdf3dc',
+    b2: '#c93a22',
+    b3: '#1d4f8f',
+    disc: '#fdf3dc',
+    body: '#c93a22',
+    neck: '#0f6f74',
+    beak: '#e2502c',
+    p1: '#1d4f8f',
+    p2: '#f7a48b',
+    l1: '#8f1f24',
+    l2: '#fdf3dc',
+    r1: '#f8c64a',
+    r2: '#1d4f8f',
+    white,
+  },
+  {
+    ground: '#e8694a',
+    b1: '#fdf3dc',
+    b2: '#0f7b7d',
+    b3: '#f8c64a',
+    disc: '#fbe0a4',
+    body: '#0f7b7d',
+    neck: '#7a1f3d',
+    beak: '#f2a81d',
+    p1: '#17386b',
+    p2: '#fdf3dc',
+    l1: '#17386b',
+    l2: '#f8c64a',
+    r1: '#e8694a',
+    r2: '#0f7b7d',
+    white,
+  },
+  {
+    ground: '#4a2d6b',
+    b1: '#8fb8e0',
+    b2: '#f7a48b',
+    b3: '#fdf3dc',
+    disc: '#2b1b45',
+    body: '#f2a81d',
+    neck: '#7fb2e0',
+    beak: '#f8c64a',
+    p1: '#8f6fc0',
+    p2: '#f8c64a',
+    l1: '#f7a48b',
+    l2: '#fdf3dc',
+    r1: '#6a4a9c',
+    r2: '#8fb8e0',
+    white,
+  },
+];
+
+
+return { PALETTES, INK };
+})();
+// The one-rule peacock, as the engine wants it. The design itself is in ../mockups/one-rule/plan.mjs and is used as it is.
+//
+//     Every shape holds whatever the biggest one of that shape holds.
+//
+// So a shape needs no list of its own: "what a circle holds" is one list, and every circle uses it.
+
+
+
+
+
+function design() {
+  const { big } = read(),
+    fills = Object.keys(PALETTES[0]),
+    SETS = PALETTES.length, // the last one is for the night and only used where the plan names it; the others take turns
+    look = (set, fill) => set + SETS * fills.indexOf(fill),
+    looks = SETS * fills.length;
+  const shapes = {};
+  for (const id in big)
+    shapes[id] = {
+      out: big[id].line,
+      kids: big[id].holds.map(it => ({
+        id: it.shape,
+        T: it.to,
+        look: Array.from({ length: looks }, (_, l) => {
+          const set = l % SETS;
+          return look(it.pal ?? (it.turn ? ((set === SETS - 1 ? 0 : set) + it.turn) % (SETS - 1) : set), it.fill);
+        }),
+      })),
+    };
+  return {
+    shapes,
+    looks,
+    ink: INK,
+    colour: (id, l) => PALETTES[l % SETS][fills[Math.floor(l / SETS)]],
+    pen: id => PEN[id],
+    whole: { id: 'feather', looks: [0, 1, 2].map(set => look(set, 'ground')) }, // the first is how it looks at the start
+  };
+}
+
+return design();
+})();
+const WORLD = world(DESIGN);
+</script>
+<script id="worker" type="text/plain">// Runs in the background, several at once. Each paints one strip of the picture and hands it over.
+const paint = painter(WORLD);
+onmessage = ({ data: job }) => {
+  const t = performance.now(),
+    c = new OffscreenCanvas(job.W, job.H),
+    g = c.getContext('2d', { willReadFrequently: true, alpha: false }), // kept in ordinary memory: graphics memory can run out
+    shapes = paint(g, job),
+    bitmap = c.transferToImageBitmap();
+  postMessage({ picture: job.picture, strip: job.strip, bitmap, shapes, ms: performance.now() - t }, [bitmap]);
+};
+postMessage({ ready: true });
+</script>
+<script>
+(() => {
+// The page. It never paints shapes: workers do that in the background, for the part you are looking at and what lies around
+// it. The page only moves and scales the latest pictures, so moving stays smooth however long a picture takes.
+//
+// Zooming changes scale and nothing else. Each picture is painted anew from the shapes, for exactly the size it is shown at.
+
+const $ = id => document.getElementById(id);
+const source = $('engine').textContent;
+(0, eval)(source.replace(/^const /gm, 'var ')); // the page needs to know the shapes too, to find its way
+const way = traveller(WORLD);
+
+const view = $('view'),
+  g = view.getContext('2d', { alpha: false });
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+let W, H, dpr;
+
+// ---- where we are ----
+let place = way.first(), // the shape that fills the screen
+  T = null, // where it is: units are pixels, 0,0 is the middle of the screen, y points up
+  depth = 0, // how far in, in doublings since the start
+  home = null, // where the very first peacock is on the screen, as long as that can still be said: {x, y, s}
+  speed = { zoom: 0, x: 0, y: 0 }, // how fast things move: doublings and pixels per millisecond
+  spot = [0, 0], // the point the zoom is aimed at
+  moved = -1e9, // when anything last moved
+  settled = null; // place and T for the current view, worked out once for each position
+
+const startSize = () => Math.min((W * 0.94) / 87, (H - 150) / 100) || 1;
+function start() {
+  const s = Math.max(startSize(), 1);
+  place = way.first();
+  home = { x: 0, y: 0, s };
+  T = { x: 0, y: -50 * s + 32, s, a: 0, m: 1 };
+  depth = 0;
+  arrive();
+}
+/** Go over to the smallest shape that fills the screen. */
+function arrive() {
+  [place, T] = way.enclosing(place, T, { x: 0, y: 0, w: W, h: H });
+  touch();
+}
+function touch() {
+  moved = performance.now();
+  settled = null;
+  dirty = true;
+}
+/** Zoom by a factor around a point of the screen, then slide. Every picture we have moves along. */
+function shift(f, cx, cy, dx, dy) {
+  T = { ...T, x: cx + (T.x - cx) * f + dx, y: cy + (T.y - cy) * f + dy, s: T.s * f };
+  home = { ...home, x: cx + (home.x - cx) * f + dx, y: cy + (home.y - cy) * f + dy, s: home.s * f };
+  for (const p of pictures.concat(making || [])) {
+    p.x = cx + (p.x - cx) * f + dx;
+    p.y = cy + (p.y - cy) * f + dy;
+    p.w *= f;
+    p.h *= f;
+  }
+  depth += Math.log2(f);
+  arrive();
+}
+const slide = (dx, dy) => {
+  shift(1, 0, 0, dx, dy);
+  art.trace.x += dx;
+  art.trace.y += dy;
+};
+/** Zoom in or out at a point. Going in, the fixed point is the nearest one that has something in it all the way down. */
+function zoom(f, x, y) {
+  let c = [x, y];
+  if (f > 1) {
+    c = way.footing(place, T, x, y);
+    // a point far off would be zoomed out of sight, so bring it nearer meanwhile
+    const reach = 0.42 * Math.min(W, H),
+      d = Math.hypot(c[0] - x, c[1] - y);
+    spot = c;
+    if (d > reach) {
+      const k = 1 / f;
+      return shift(f, c[0], c[1], (x - c[0]) * (1 - k), (y - c[1]) * (1 - k));
+    }
+  } else spot = c;
+  shift(f, c[0], c[1], 0, 0);
+}
+
+// ---- pictures ----
+// {x, y: middle, w, h: size on the screen now, W: pixels across, strips: [{bitmap, top, h}]}
+let pictures = [],
+  making = null,
+  dirty = true,
+  quality = 0.6, // of pictures made while moving, 1 = as sharp as the screen
+  delay = 60, // how long such a picture takes, in ms
+  count = 0,
+  turn = 0;
+const STRIP_EDGE = 2; // strips overlap by this many pixels, so that no line shows between them
+const crew = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
+const idle = [],
+  queue = [];
+const file = URL.createObjectURL(new Blob([source + $('worker').textContent], { type: 'text/javascript' }));
+for (let i = 0; i < crew; i++) {
+  const w = new Worker(file);
+  w.onmessage = ({ data }) => {
+    idle.push(w);
+    if (data.bitmap) finished(data);
+    hand();
+  };
+  w.onerror = e => ((window.failed = e.message), console.error(e.message));
+}
+function hand() {
+  while (idle.length && queue.length) idle.pop().postMessage(queue.shift());
+}
+/** Start a picture of a box on the screen. k = pixels per screen pixel. */
+function make(kind, box, k, small) {
+  const PW = Math.round(box.w * k),
+    PH = Math.round(box.h * k),
+    n = crew === 1 ? 1 : clamp(Math.round(PH / 90), 1, crew * 2),
+    [p, M] = way.enclosing(place, T, box),
+    pic = { ...box, W: PW, H: PH, kind, id: ++count, strips: [], left: n, began: performance.now(), shapes: 0 };
+  k = PW / box.w;
+  for (let i = 0; i < n; i++) {
+    const a = Math.max(0, Math.round((PH * i) / n) - STRIP_EDGE),
+      b = Math.min(PH, Math.round((PH * (i + 1)) / n) + STRIP_EDGE);
+    pic.strips.push({ top: a / PH, h: (b - a) / PH });
+    queue.push({
+      picture: pic.id,
+      strip: i,
+      id: p.id,
+      look: p.look,
+      T: M,
+      left: box.x - box.w / 2,
+      top: box.y + box.h / 2 - a / k,
+      k,
+      W: PW,
+      H: b - a,
+      small,
+    });
+  }
+  making = pic;
+  hand();
+}
+function drop(p) {
+  for (const s of p.strips) s.bitmap?.close();
+}
+function finished({ picture, strip, bitmap, shapes }) {
+  if (!making || making.id !== picture) return bitmap.close();
+  making.strips[strip].bitmap = bitmap;
+  making.shapes += shapes;
+  if (--making.left) return;
+  const pic = making;
+  making = null;
+  pic.ms = performance.now() - pic.began;
+  if (pic.kind === 'moving') {
+    delay += (pic.ms - delay) * 0.3;
+    quality = clamp(quality * clamp((55 / pic.ms) ** 0.35, 0.85, 1.12), 0.34, 1);
+  }
+  if (fresh) pictures.splice(0).forEach(drop), (fresh = false);
+  pictures.push(pic);
+  tidy();
+  dirty = true;
+  window.last = pic;
+}
+let fresh = false; // true after a jump: the old pictures show another place
+/** How far a picture is from exactly the right sharpness, in doublings. */
+const off = p => Math.abs(Math.log2(p.W / p.w / dpr));
+const covers = (p, w, h) => Math.abs(p.x) + w / 2 <= p.w / 2 + 0.5 && Math.abs(p.y) + h / 2 <= p.h / 2 + 0.5;
+/** Would some picture still cover the screen after zooming by f around a point? */
+const ready = (f = 1, x = 0, y = 0) =>
+  pictures.some(p => covers({ x: x + (p.x - x) * f, y: y + (p.y - y) * f, w: p.w * f, h: p.h * f }, W, H));
+/** Throw away pictures that are of no more use. */
+function tidy() {
+  pictures.sort((a, b) => off(b) - off(a)); // best last
+  const best = pictures.findLast(p => covers(p, W, H));
+  pictures = pictures.filter((p, i) => {
+    const gone = Math.abs(p.x) - p.w / 2 > W * 1.5 || Math.abs(p.y) - p.h / 2 > H * 1.5;
+    // worse than one that already covers the screen, unless it shows more of what lies around
+    const spare = best && p !== best && off(p) > off(best) && (p.w <= best.w || p.w < W * 1.8 || off(p) > 5);
+    if (gone || spare || pictures.length - i > 6) return drop(p), false;
+    return true;
+  });
+}
+/** Decide what to paint next. */
+function plan(now) {
+  if (!idle.length && !making) return;
+  const still = now - moved > 130 && !gliding && !diving;
+  if (making) {
+    // moving again: do not wait for a slow picture of where we were
+    if (!still && making.kind !== 'moving' && making.kind !== 'around' && !fresh) {
+      for (let i = queue.length - 1; i >= 0; i--) if (queue[i].picture === making.id) queue.splice(i, 1);
+      drop(making);
+      making = null;
+    } else return;
+  }
+  if (idle.length < crew && crew > 1 && queue.length) return;
+  const around = pictures.some(p => covers(p, W * 1.7, H * 1.7) && off(p) < 4);
+  if (still || fresh) {
+    if (settled !== 'sharp' && settled !== 'done') {
+      make('sharp', { x: 0, y: 0, w: W * 1.06, h: H * 1.06 }, dpr, 2.2);
+      settled = 'sharp';
+    } else if (settled === 'sharp') {
+      // a whole screen on every side, a little coarser: ready for the next move
+      settled = 'done';
+      make('around', { x: 0, y: 0, w: W * 3, h: H * 3 }, dpr * 0.35, 2.6);
+    }
+    return;
+  }
+  // Moving: paint where the screen will be when the picture is ready.
+  const ahead = delay + 30,
+    F = 2 ** clamp(speed.zoom * ahead, -1.2, 1.2),
+    out = F < 0.995;
+  if (!around && (out || turn++ % 3 === 2))
+    return make(
+      'around',
+      { x: 0, y: 0, w: W * 3 * Math.max(1, 1 / F), h: H * 3 * Math.max(1, 1 / F) },
+      dpr * 0.3 * Math.min(1, F),
+      3,
+    );
+  const x = spot[0] - (spot[0] + speed.x * ahead) / F,
+    y = spot[1] - (spot[1] + speed.y * ahead) / F,
+    m = out ? 1.5 : 1.22;
+  make('moving', { x, y, w: (W * m) / F, h: (H * m) / F }, dpr * F * quality, 2.8);
+}
+function show() {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  if (!pictures.length) {
+    g.fillStyle = WORLD.S[place.id].mean[place.look];
+    g.fillRect(0, 0, view.width, view.height);
+    return;
+  }
+  pictures.sort((a, b) => off(b) - off(a));
+  const first = Math.max(
+    0,
+    pictures.findLastIndex(p => covers(p, W, H)),
+  );
+  if (!covers(pictures[first], W, H)) {
+    g.fillStyle = WORLD.S[place.id].mean[place.look];
+    g.fillRect(0, 0, view.width, view.height);
+  }
+  for (const p of pictures.slice(first)) {
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = off(p) > 0.7 && p.W / p.w > dpr ? 'high' : 'low';
+    const x = (p.x - p.w / 2 + W / 2) * dpr,
+      y = (H / 2 - p.y - p.h / 2) * dpr,
+      w = p.w * dpr,
+      h = p.h * dpr;
+    if (settled && Math.abs(p.W - w) < 0.01) {
+      // exactly the right size: put it on whole pixels, so that it stays perfectly sharp
+      for (const s of p.strips) g.drawImage(s.bitmap, Math.round(x), Math.round(y) + Math.round(s.top * p.H));
+      continue;
+    }
+    for (const s of p.strips) g.drawImage(s.bitmap, x, y + s.top * h, w, s.h * h);
+  }
+}
+
+// ---- moving ----
+let gliding = null, // {left: doublings still to go, x, y}
+  fling = null,
+  diving = null,
+  dives = 0,
+  pace = 0;
+const RATE = 0.62 / 1000; // of a dive, in doublings per millisecond
+function glide(by, x = 0, y = 0) {
+  const left = gliding && Math.sign(gliding.left) === Math.sign(by) ? gliding.left : 0;
+  back = null;
+  stop();
+  gliding = { left: by + left, x, y };
+}
+function stop() {
+  gliding = null;
+  fling = null;
+  if (diving) dive(false);
+}
+function dive(on) {
+  diving = on ? way.diver(place, T, ++dives) : null;
+  pace = 0;
+  $('dive').setAttribute('aria-pressed', !!on);
+  $('dive').textContent = on ? 'Pause' : 'Dive';
+  document.body.classList.toggle('diving', !!on);
+}
+function jumpHome() {
+  stop();
+  const s = Math.max(startSize(), 1);
+  // near enough to fly back: do that. Otherwise jump.
+  if (Math.abs(depth) < 14) {
+    back = {
+      t: performance.now(),
+      last: performance.now(),
+      ms: 500 + 320 * Math.abs(depth),
+      from: { ...home },
+      to: { x: 0, y: 0, s },
+    };
+    return;
+  }
+  fresh = true;
+  if (making) drop(making), (making = null), (queue.length = 0);
+  start();
+}
+let back = null;
+let before = performance.now(),
+  was = { depth: 0, x: 0, y: 0 };
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = clamp(now - before, 1, 50);
+  before = now;
+  const d0 = depth;
+  let mx = 0,
+    my = 0;
+  if (back) {
+    if (now - back.last > 50) back.t += now - back.last - 50; // the page was held up: go on from where it was
+    back.last = now;
+    const t = clamp((now - back.t) / back.ms, 0, 1),
+      e = t * t * (3 - 2 * t),
+      s = back.from.s * (back.to.s / back.from.s) ** e,
+      q = Math.abs(back.to.s / back.from.s - 1) < 1e-6 ? e : (s - back.from.s) / (back.to.s - back.from.s),
+      // the first peacock moves in a straight line while it grows or shrinks
+      x = back.from.x + (back.to.x - back.from.x) * q,
+      y = back.from.y + (back.to.y - back.from.y) * q,
+      f = s / home.s;
+    spot = f === 1 ? [0, 0] : [(x - home.x * f) / (1 - f), (y - home.y * f) / (1 - f)];
+    if (!spot.every(Number.isFinite) || Math.hypot(...spot) > 1e5) spot = [0, 0];
+    shift(f, home.x, home.y, x - home.x, y - home.y);
+    if (t === 1) {
+      back = null;
+      if (Math.abs(depth) < 1e-3) start(); // no rounding left over
+    }
+  } else if (gliding) {
+    // not faster than new pictures can be painted: seven doublings a second going in, five going out
+    let part = clamp(gliding.left * (1 - Math.exp(-dt / 95)), -0.005 * dt, 0.007 * dt);
+    if (Math.abs(gliding.left) < 0.004) part = gliding.left;
+    // going out, wait a moment rather than show the edge of what has been painted
+    for (let i = 0; i < 8 && part < 0 && ready() && !ready(2 ** part, gliding.x, gliding.y); i++) part = i < 7 ? part / 2 : 0;
+    gliding.left -= part;
+    zoom(2 ** part, gliding.x, gliding.y);
+    if (!gliding.left) gliding = null;
+  } else if (fling) {
+    slide((mx = fling.x * dt), (my = fling.y * dt));
+    fling.x *= Math.exp(-dt / 260);
+    fling.y *= Math.exp(-dt / 260);
+    if (Math.hypot(fling.x, fling.y) < 0.02) fling = null;
+  } else if (diving) {
+    pace += (RATE - pace) * (1 - Math.exp(-dt / 500));
+    const [x, y] = diving.goal(place, T),
+      f = 2 ** (pace * dt),
+      near = 1 - f ** -0.55; // the goal drifts to the middle of the screen and stays there
+    spot = [x, y];
+    shift(f, x, y, -x * near, -y * near);
+  }
+  // how fast is everything moving?
+  const ease = 1 - Math.exp(-dt / 60);
+  speed.zoom += ((depth - was.depth) / dt - speed.zoom) * ease;
+  speed.x += (slid.x / dt - speed.x) * ease;
+  speed.y += (slid.y / dt - speed.y) * ease;
+  if (fling) (speed.x = fling.x), (speed.y = fling.y);
+  slid.x = slid.y = 0;
+  was.depth = depth;
+  if (now - moved > 130) speed = { zoom: 0, x: 0, y: 0 };
+  plan(now);
+  if (depth !== d0 || dirty) {
+    show();
+    tell();
+  }
+  dirty = false;
+}
+const slid = { x: 0, y: 0 };
+/** How far in, in words. */
+function tell() {
+  const far = Math.abs(depth),
+    ten = far * Math.log10(2),
+    n = 2 ** far;
+  let text = '';
+  if (far > 0.4) {
+    if (n < 10) text = n.toFixed(1);
+    else if (n < 1e6) text = Number(n.toPrecision(2)).toLocaleString('en');
+    else if (ten < 15) {
+      const [name, size] = ten < 9 ? ['million', 6] : ten < 12 ? ['billion', 9] : ['trillion', 12];
+      text = Number((n / 10 ** size).toPrecision(2)).toLocaleString('en') + ' ' + name;
+    } else text = `10<sup>${Math.floor(ten)}</sup>`;
+    text += depth > 0 ? '× closer' : '× further out';
+  }
+  if ($('depth').innerHTML !== text) $('depth').innerHTML = text;
+}
+
+// ---- mouse, trackpad, touch, keys ----
+const at = e => [e.clientX - W / 2, H / 2 - e.clientY];
+let wheelT = 0,
+  mouse = false;
+view.addEventListener(
+  'wheel',
+  e => {
+    e.preventDefault();
+    const n = performance.now();
+    // a mouse wheel zooms; two fingers on a trackpad slide, and pinching them zooms
+    if (n - wheelT > 220 && !e.ctrlKey)
+      mouse = e.deltaMode === 1 || (e.wheelDeltaY && !e.deltaX && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1);
+    wheelT = n;
+    if (mouse && !e.ctrlKey) {
+      const by = -clamp(e.deltaY * (e.deltaMode === 1 ? 33 : 1), -160, 160) * 0.0042;
+      return glide(by, ...at(e));
+    }
+    back = null;
+    stop();
+    if (e.ctrlKey || e.metaKey)
+      zoom(Math.exp(-(Math.abs(e.deltaY) < 50 ? e.deltaY * 0.011 : clamp(e.deltaY, -160, 160) * 0.0025)), ...at(e));
+    else {
+      slide(-e.deltaX, e.deltaY);
+      slid.x -= e.deltaX;
+      slid.y += e.deltaY;
+    }
+  },
+  { passive: false },
+);
+let gs = 1;
+view.addEventListener('gesturestart', e => (e.preventDefault(), (gs = 1)));
+view.addEventListener('gesturechange', e => {
+  e.preventDefault();
+  stop();
+  zoom(e.scale / gs, ...at(e));
+  gs = e.scale;
+});
+const down = new Map();
+let tap = null,
+  trail = [];
+view.addEventListener('pointerdown', e => {
+  view.setPointerCapture(e.pointerId);
+  down.set(e.pointerId, [...at(e), ...at(e)]);
+  back = null;
+  stop();
+  trail = [];
+});
+view.addEventListener('pointermove', e => {
+  const p = down.get(e.pointerId);
+  if (!p) return;
+  const other = [...down].find(([id]) => id !== e.pointerId)?.[1],
+    [x, y] = at(e),
+    dx = (x - p[0]) / down.size,
+    dy = (y - p[1]) / down.size;
+  if (other) {
+    const f = Math.hypot(x - other[0], y - other[1]) / (Math.hypot(p[0] - other[0], p[1] - other[1]) || 1);
+    if (f > 0 && Number.isFinite(f) && f !== 1) zoom(clamp(f, 0.5, 2), (x + other[0]) / 2, (y + other[1]) / 2);
+    trail = [];
+  } else trail = [...trail.filter(t => e.timeStamp - t[0] < 90), [e.timeStamp, x, y]];
+  slide(dx, dy);
+  slid.x += dx;
+  slid.y += dy;
+  p[0] = x;
+  p[1] = y;
+});
+view.addEventListener('pointerup', e => {
+  const p = down.get(e.pointerId);
+  down.delete(e.pointerId);
+  if (!p) return;
+  const [x, y] = at(e);
+  if (Math.hypot(x - p[2], y - p[3]) > 8) {
+    tap = null;
+    const [a, b] = [trail[0], trail[trail.length - 1]];
+    if (!down.size && trail.length > 2 && e.timeStamp - b[0] < 40 && b[0] > a[0])
+      fling = { x: clamp((b[1] - a[1]) / (b[0] - a[0]), -4, 4), y: clamp((b[2] - a[2]) / (b[0] - a[0]), -4, 4) };
+    return;
+  }
+  if (tap && e.timeStamp - tap.t < 450 && Math.hypot(x - tap.x, y - tap.y) < 30) glide(1.7, x, y), (tap = null);
+  else tap = { t: e.timeStamp, x, y };
+});
+view.addEventListener('pointercancel', e => down.delete(e.pointerId));
+addEventListener('keydown', e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const go = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (go) {
+    stop();
+    fling = { x: go[0] * 0.55, y: go[1] * 0.55 };
+  } else if (e.key === '+' || e.key === '=') glide(1);
+  else if (e.key === '-') glide(-1);
+  else if (e.key === ' ' && e.target.tagName !== 'BUTTON') $('dive').click();
+  else return;
+  e.preventDefault();
+});
+$('in').onclick = () => glide(1);
+$('out').onclick = () => glide(-1);
+$('home').onclick = jumpHome;
+$('dive').onclick = () => {
+  const on = !diving;
+  back = null;
+  stop();
+  dive(on);
+};
+function fit() {
+  W = innerWidth;
+  H = innerHeight;
+  dpr = Math.min(2, devicePixelRatio || 1);
+  view.width = Math.round(W * dpr);
+  view.height = Math.round(H * dpr);
+}
+addEventListener('resize', () => {
+  const atHome = Math.abs(depth) < 1e-6;
+  fit();
+  if (atHome) {
+    fresh = true;
+    start();
+  } else arrive();
+});
+fit();
+start();
+requestAnimationFrame(frame);
+// for the tests
+window.art = {
+  get spot() {
+    return spot;
+  },
+  trace: { x: 0, y: 0 }, // how far the picture has been slid, in all
+  zoom,
+  slide,
+  crew,
+  get place() {
+    return place;
+  },
+  get T() {
+    return T;
+  },
+  get depth() {
+    return depth;
+  },
+  get pictures() {
+    return pictures;
+  },
+  get quality() {
+    return quality;
+  },
+  get done() {
+    return settled === 'done' && !making && !gliding && !back;
+  },
+  /** How sharp is the coarsest thing on the screen? 1 = as sharp as the screen, 0 = there is an edge with nothing beyond it. */
+  get sharpness() {
+    const p = pictures.filter(p => covers(p, W, H)).sort((a, b) => off(a) - off(b))[0];
+    return p ? Math.min(1, p.W / p.w / dpr) : 0;
+  },
+};
+
+})();
+</script>
+</body>
+</html>

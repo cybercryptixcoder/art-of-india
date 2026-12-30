@@ -9,6 +9,8 @@
     "test": "node build.mjs && node tests/e2e.mjs && node tests/true-zoom.mjs",
     "test:e2e": "node tests/e2e.mjs",
     "test:zoom": "node tests/true-zoom.mjs",
+    "endless:build": "node endless/build.mjs",
+    "endless:test": "node endless/build.mjs && node endless/test.mjs",
     "compare": "node tests/compare.mjs",
     "stills": "node tools/stills.mjs",
     "format": "npx prettier@3.3.3 --print-width 130 --single-quote --arrow-parens avoid --write \"src/**/*.js\" \"tests/*.mjs\" \"tools/*.mjs\" build.mjs"
