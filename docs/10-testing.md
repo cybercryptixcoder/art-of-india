@@ -27,6 +27,8 @@ git show HEAD:dist/index.html > /tmp/before.html
 npm run build && npm run compare -- /tmp/before.html
 ```
 
+**Last full run:** 29 December 2026, from a fresh copy of this repo, in Chrome on Linux without a graphics chip. Everything passed. The largest change in any true-zoom step was 1.8%.
+
 ## Reading the results
 
 - **Slow machines:** the test computers so far had no graphics chip, so speeds there are pessimistic. On a slow machine the phone double-tap check can fail because its two taps land too far apart. Run it again before believing it.
