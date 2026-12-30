@@ -64,6 +64,12 @@ The second mockup filled every shape with copies of itself, but a program chose 
 
 **Lesson: decide everything in the drawing, then apply one rule without exceptions.** If you want something repeated somewhere, put that shape there in the plan. And test it on the finished picture: the code looked uniform, but small shapes had lines that were too thick, which hid part of what they held.
 
+## Filling is not drawing (30 December)
+
+Asked for a fuller level 1, the first try again let a program put leaves, feathers and beads into every gap. The bird disappeared in the noise, and the owner stopped it: shapes had been repeated without a reason, and some counted as whole although they were partly covered.
+
+**Lesson: more detail must come from patterns, not from filling gaps.** Bands, rings and grids made the drawing just as rich, and it can be read. The [three rules for level 1](../mockups/filled/README.md) come from this, and a test checks them. That test also found shapes lying over each other in the older drawing, which nobody had noticed.
+
 ## Endless in both directions (30 December)
 
 Both the second and the third mockup became endless pages, with one engine: [`endless`](../endless/README.md). Three things learned:
