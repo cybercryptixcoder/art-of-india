@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>One-line peacock</title>
+<meta name="claude:search" content="A Madhubani-style peacock whose every feather is a smaller copy of the whole picture, drawn as one unbroken line. Watch the pen draw it from start to finish, choose how many levels of copies it holds, and switch the colours on or off. A fractal colouring page.">
+<style>
+  :root { --paper: #fbf0d9; --ink: #1b1320; --soft: #6b5d55; --blue: #17386b; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { color-scheme: light; margin: 0; background: var(--paper); color: var(--ink); font: 500 15px/1.4 system-ui, sans-serif; display: flex; flex-direction: column; }
+  .stage { flex: 1; min-height: 0; position: relative; }
+  canvas { position: absolute; inset: 0; margin: auto; display: block; }
+  .bar { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 18px; padding: 10px 16px 16px; }
+  button { font: inherit; color: inherit; background: none; border: 1.5px solid var(--ink); border-radius: 99px; min-height: 44px; padding: 0 16px; cursor: pointer; }
+  button:focus-visible { outline: 3px solid #f2a81d; outline-offset: 2px; }
+  .main { background: var(--ink); color: var(--paper); min-width: 176px; }
+  .group { display: flex; align-items: center; gap: 6px; }
+  .group span { color: var(--soft); margin-right: 4px; }
+  .group button { min-width: 44px; padding: 0; }
+  button[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: var(--paper); }
+</style>
+</head>
+<body>
+<div class="stage" id="stage">
+  <canvas id="art" role="img" aria-label="A peacock inside a feather, whose own feathers are smaller copies of the same picture"></canvas>
+  <canvas id="nib" aria-hidden="true"></canvas>
+</div>
+<div class="bar">
+  <button class="main" id="play">Watch it being drawn</button>
+  <div class="group" id="depths"><span>Copies inside</span></div>
+  <button id="colour" aria-pressed="true">Colour</button>
+</div>
+<script>
+/*DESIGN*/
+
+const $ = id => document.getElementById(id);
+const art = $('art'), nib = $('nib'), g = art.getContext('2d'), n = nib.getContext('2d');
+let depth = 2, colour = true, D, k, dpr, W, H0, playing = 0;
+const sheet = () => Object.assign(document.createElement('canvas'), { width: art.width, height: art.height });
+const X = x => (x + 47) * k, Y = y => (104 - y) * k;
+
+function layout() {
+  const s = $('stage'), h = Math.min(s.clientHeight, (s.clientWidth * 108) / 94);
+  dpr = Math.min(2, devicePixelRatio || 1);
+  H0 = Math.round(h * dpr); W = Math.round((h * dpr * 94) / 108); k = H0 / 108;
+  for (const c of [art, nib]) { c.width = W; c.height = H0; c.style.width = W / dpr + 'px'; c.style.height = H0 / dpr + 'px'; }
+  D = draw({ depth, size: k * 100, palettes: PALETTES, minPx: 9 });
+}
+/** Stroke the part of the one line between two of its points. */
+function ink(c, from, to) {
+  const L = D.line;
+  c.strokeStyle = INK; c.lineCap = c.lineJoin = 'round';
+  for (let i = Math.max(1, from); i <= to;) {
+    const w = L[i][2];
+    c.beginPath(); c.moveTo(X(L[i - 1][0]), Y(L[i - 1][1]));
+    for (; i <= to && L[i][2] === w; i++) c.lineTo(X(L[i][0]), Y(L[i][1]));
+    c.lineWidth = Math.max(0.15, w * k); c.stroke();
+  }
+}
+function paint(c) {
+  for (const f of D.fills) {
+    c.beginPath(); f.pts.forEach((p, i) => (i ? c.lineTo(X(p[0]), Y(p[1])) : c.moveTo(X(p[0]), Y(p[1]))));
+    c.fillStyle = f.color; c.fill();
+  }
+}
+function show() {
+  stop();
+  layout();
+  if (colour) paint(g);
+  ink(g, 1, D.line.length - 1);
+}
+function stop() { cancelAnimationFrame(playing); playing = 0; n.clearRect(0, 0, W, H0); $('play').textContent = 'Watch it being drawn'; }
+
+/** The pen: one stroke from the tip and back to it. Then the colours soak in. */
+function play() {
+  if (playing) return show();
+  layout();
+  $('play').textContent = 'Skip to the end';
+  const L = D.line, far = new Float64Array(L.length);
+  // time goes with distance, but thin lines are drawn a little faster, so small copies do not take forever
+  for (let i = 1; i < L.length; i++) far[i] = far[i - 1] + Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]) / Math.max(0.35, 1.25 - L[i][2]);
+  const total = far[far.length - 1], ms = 26000 + depth * 7000;
+  let at = 0, t0 = 0;
+  const step = t => {
+    t0 ||= t;
+    const goal = Math.min(1, (t - t0) / ms) * total;
+    let to = at;
+    while (to < L.length - 1 && far[to + 1] <= goal) to++;
+    if (to > at) { ink(g, at + 1, to); at = to; }
+    n.clearRect(0, 0, W, H0);
+    n.beginPath(); n.arc(X(L[at][0]), Y(L[at][1]), 5 * dpr, 0, 7); n.fillStyle = '#e2502c'; n.fill(); n.lineWidth = 2 * dpr; n.strokeStyle = '#fff'; n.stroke();
+    playing = requestAnimationFrame(at < L.length - 1 ? step : soak);
+  };
+  let s0 = 0, wash, lines;
+  const soak = t => {
+    if (!colour) return stop();
+    if (!s0) { s0 = t; wash = sheet(); paint(wash.getContext('2d')); lines = sheet(); ink(lines.getContext('2d'), 1, L.length - 1); }
+    const a = Math.min(1, (t - s0) / 1600);
+    n.clearRect(0, 0, W, H0); g.clearRect(0, 0, W, H0);
+    g.globalAlpha = a; g.drawImage(wash, 0, 0); g.globalAlpha = 1; g.drawImage(lines, 0, 0);
+    if (a < 1) playing = requestAnimationFrame(soak); else stop();
+  };
+  playing = requestAnimationFrame(step);
+}
+for (let d = 0; d < 3; d++) {
+  const b = document.createElement('button');
+  b.textContent = d; b.setAttribute('aria-label', d + (d === 1 ? ' level' : ' levels') + ' of copies');
+  b.onclick = () => { depth = d; mark(); show(); };
+  $('depths').append(b);
+}
+const mark = () => [...$('depths').querySelectorAll('button')].forEach((b, i) => b.setAttribute('aria-pressed', i === depth));
+$('play').onclick = play;
+$('colour').onclick = () => { colour = !colour; $('colour').setAttribute('aria-pressed', colour); if (!playing) show(); };
+let wait; addEventListener('resize', () => { clearTimeout(wait); wait = setTimeout(show, 120); });
+mark(); show();
+</script>
+</body>
+</html>
