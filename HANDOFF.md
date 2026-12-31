@@ -2,13 +2,15 @@
 
 *As of 31 December 2026. Keep this page current: whoever stops working updates it.*
 
-> **Working on the branch `one-line`? Start with [`atlas/`](atlas/README.md).** It is the current version, and its name is **Endless**: one page with nineteen art forms, each an endless fractal, in three styles. Everything below the next section describes the older version on `main`.
+> **Start with [`atlas/`](atlas/README.md).** It is the current version, and its name is **Endless**: one page with nineteen art forms, each an endless fractal, in three styles. The first version, in `src/`, is described further down.
 >
-> **It is ready to be deployed, and has not been.** The owner asked for the repo to be prepared and for nothing to be deployed. [atlas/docs/SETUP.md](atlas/docs/SETUP.md) says what is left, step by step.
+> **It is one step away from being live.** The owner said to deploy it on 31 December 2026. The public repo [cybercryptixcoder/endless](https://github.com/cybercryptixcoder/endless) is ready. What is missing is Cloudflare, where he has to sign in first. [atlas/docs/SETUP.md](atlas/docs/SETUP.md) says what is left.
+>
+> **Do not deploy the first version.** On 31 December another session prepared it for `endless.apparentlyworks.com` (commit `7ced35a`). The owner decided that Endless replaces it. That commit is kept in the history, and nothing of it is used.
 
-## The branch `one-line`
+## How Endless came about
 
-**How it came about.** The owner judged the version on `main` not to be a real fractal: it fills space with scattered figures, and zooming leads to more scatter. What followed, in order. Keep all of it as it is, `atlas` reads its drawings from there:
+The owner judged the first version not to be a real fractal: it fills space with scattered figures, and zooming leads to more scatter. What followed, in order. Keep all of it as it is, `atlas` reads its drawings from there:
 
 | | |
 |---|---|
@@ -23,17 +25,16 @@
 
 **Rules he set:** one rule without exceptions; everything decided in the drawing of level 1; whole shapes only, patterns only, one layer; a real zoom. **Dropped by him on 30 December:** that a drawing must be one unbroken line.
 
-**`atlas/` is a complete repo of its own.** It builds without the rest of this one, because the drawings are kept as data in `atlas/data/`. The deployment contract (private repo `aw-platform`) asks for a clean public repo with only what ships, and SETUP.md has the one command that cuts it. `aw-platform` has not been touched.
+**`atlas/` is a complete repo of its own.** It builds without the rest of this one, because the drawings are kept as data in `atlas/data/`. The deployment contract (private repo `aw-platform`) asks for a clean public repo with only what ships. That is `cybercryptixcoder/endless`, a copy of `atlas/`. Make changes in `atlas/` and copy them over with the command in SETUP.md. `aw-platform` gets its record once the site is live.
 
 **Where it can be seen now.** As a private claude.ai artifact called **Art of India** (id `12d2986b-933d-4fde-afa4-728c7020b3c3`), from before it was named and split into files. Only the owner can open it. To update it: `npm run atlas:one-file`, then publish `atlas/one-file/index.html` as its `index.html`.
 
-**Next, not decided yet. Ask him:**
+**After it is live, not decided yet. Ask him:**
 - Looking at it on a real iPhone, and in Safari on a real Mac. The engines of Safari and Firefox have been tested here, real devices have not.
 - Links that remember the exact place, and saving a picture as a wallpaper.
 - More art forms. [How](atlas/docs/HOW-IT-WORKS.md#adding-an-art-form).
-- Merging this branch into `main`.
 
-## Where things stand on `main`
+## The first version: where things stand
 
 **Works:** Endless Madhubani. Ten figures. Endless in every direction, in and out. A true zoom. Drag, scroll, pinch, keys, double-click to step inside, an automatic dive, new worlds.
 
