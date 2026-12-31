@@ -1,6 +1,6 @@
 # Handoff
 
-*As of 29 December 2026. Keep this page current: whoever stops working updates it.*
+*As of 31 December 2026. Keep this page current: whoever stops working updates it.*
 
 ## Where things stand
 
@@ -37,14 +37,18 @@ Ask the owner which of these comes first. Neither has been decided.
 
 ## Waiting for the owner
 
-- Which licence, if any.
+- Whether to keep "All rights reserved" (added when it went live, as Apparently Works requires) or choose another licence.
 - Which art form comes next.
 - The final name.
 - Whether to show it to a Mithila artist, and who.
 
 ## Where it is published
 
-As a private claude.ai artifact called **Endless Madhubani** (id `e1c1e6f7-76ab-4a0f-8a39-a5c2a5c629d5`). Only the owner can open it. To update it, publish `dist/index.html` as its `index.html`.
+**Live at https://endless.apparentlyworks.com** since 31 December 2026, on Cloudflare Pages under Apparently Works. A push to `main` deploys it. How it is set up: [docs/SETUP.md](docs/SETUP.md). The platform's record is `projects/endless.md` in `cybercryptixcoder/aw-platform`.
+
+For going live the page changed in three small ways, none in the engine: the Mukta font is now embedded instead of fetched from Google, the page has share tags and an icon, and the build writes `dist/_headers` (security headers with the hashes of the two scripts) and copies `public/og.jpg`.
+
+It also exists as a private claude.ai artifact called **Endless Madhubani** (id `e1c1e6f7-76ab-4a0f-8a39-a5c2a5c629d5`). Only the owner can open it. To update it, publish `dist/index.html` as its `index.html`.
 
 **The published copy is older than this repo.** It is the version of 21 December, without two fixes made on 29 December: the crash beside a figure, and a stray line on the sun. See [docs/11](docs/11-history-and-lessons.md).
 

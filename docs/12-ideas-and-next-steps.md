@@ -53,6 +53,5 @@ The first plan was to show each art form **inward, outward, deeper, by replaceme
 | Figures are cut off at the edges of windows | Correct for a window. Showing only whole figures could be an option. |
 | Not tested in Safari, Firefox, a real phone, or the Claude app's side panel | Unknown |
 | No links to a place, no export button | Missing features |
-| The font comes from Google | Falls back to a system font offline |
 | Authenticity not checked by an artist | Must be done before launch |
-| **No licence chosen** | Until the owner picks one, nobody else has permission to reuse this. The owner's decision. |
+| **Licence is "All rights reserved"** | Apparently Works' rule for public repos, added on 31 December 2026 when it went live. Nobody else may reuse it. A different licence is the owner's decision. |

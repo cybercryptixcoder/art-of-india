@@ -8,7 +8,9 @@ The first art form is **Madhubani** (Mithila painting), from Bihar. Fish, elepha
 
 ## Try it
 
-Download [`dist/index.html`](dist/index.html) and open it in Chrome. That one file is the whole thing.
+**Live at [endless.apparentlyworks.com](https://endless.apparentlyworks.com).**
+
+Or download [`dist/index.html`](dist/index.html) and open it in Chrome. That one file is the whole thing.
 
 | | |
 |---|---|
@@ -46,6 +48,7 @@ What you see from far away is what you find when you get there. Nothing fades, s
 | [10 Testing](docs/10-testing.md) | What is checked, and what isn't yet |
 | [11 History and lessons](docs/11-history-and-lessons.md) | What was tried, what broke, and why |
 | [12 Ideas and next steps](docs/12-ideas-and-next-steps.md) | Where it could go |
+| [Setup](docs/SETUP.md) | How the live site is hosted and configured |
 
 ## Make a wallpaper
 
@@ -58,4 +61,4 @@ npm run stills -- poster --seed 7 --across 14 --w 3840 --h 2160 --out wallpaper.
 
 The figures and code were made for this project. The tradition belongs to the artists of Mithila, who have kept it alive for generations. This work is in their style, not from their hands; please name the tradition wherever you show it.
 
-No licence has been chosen yet, so please ask before reusing anything.
+All rights reserved ([LICENSE](LICENSE)): the code is public to read, not to reuse. Please ask before reusing anything. The Mukta typeface is under its own licence ([THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)).

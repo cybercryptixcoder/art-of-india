@@ -5,7 +5,11 @@ The code explains itself in comments. This page is a map: what is where, and wha
 ## How the files fit together
 
 ```
-src/page.html            the page: buttons, colours, two empty slots
+src/page.html            the page: buttons, colours, share tags, slots for the font, icon and two scripts
+src/fonts/               Mukta, embedded in the page as data (no request to Google)
+src/favicon.svg          the tab icon, embedded in the page
+src/_headers             security headers for the live site; build.mjs adds the scripts' hashes
+public/                  copied into dist/ as is (og.jpg, the share picture)
 src/engine/kit.js        curves, brush, random numbers           ┐
 src/engine/madhubani.js  the ten figures, filler, colours        │ joined into <script id="engine">,
 src/engine/patches.js    packing figures and filling gaps        │ run by the page AND by every worker
