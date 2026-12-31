@@ -4,8 +4,7 @@
 // Zooming changes scale and nothing else. Each picture is painted anew from the shapes, for exactly the size it is shown at.
 
 const $ = id => document.getElementById(id);
-const source = $('engine').textContent; // it has run already: the page needs to know the shapes too, to find its way
-let WORLD, way; // of the art form that is shown
+let WORLD, way; // of the art form that is shown. The page needs to know the shapes too, to find its way
 
 const view = $('view'),
   g = view.getContext('2d', { alpha: false });
@@ -100,16 +99,18 @@ const crew = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
 const idle = [],
   queue = [],
   team = [];
-const file = URL.createObjectURL(new Blob([source + $('worker').textContent], { type: 'text/javascript' }));
 for (let i = 0; i < crew; i++) {
-  const w = new Worker(file);
+  const w = new Worker(HOST.worker);
   team.push(w);
   w.onmessage = ({ data }) => {
     idle.push(w);
     if (data.bitmap) finished(data);
     hand();
   };
-  w.onerror = e => ((window.failed = e.message), console.error(e.message));
+  w.onerror = e => {
+    console.error('a background worker stopped: ' + e.message);
+    note('Something went wrong while painting. Please reload the page.');
+  };
 }
 function hand() {
   while (idle.length && queue.length) idle.pop().postMessage(queue.shift());
@@ -404,17 +405,27 @@ function tell() {
 const at = e => [e.clientX - W / 2, H / 2 - e.clientY];
 let wheelT = 0,
   mouse = false;
+const mac = /^Mac/.test(navigator.platform);
+/** Is this the wheel of a mouse, or two fingers on a trackpad? Browsers do not say, but the first number of a movement does. */
+function isWheel(e) {
+  if (e.deltaMode === 1) return true; // counted in lines: Firefox with a mouse
+  if (e.deltaX) return false;
+  if (Math.abs(e.deltaY) >= 100) return true; // fingers start slowly, a wheel has notches
+  if (e.wheelDeltaY && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1) return true;
+  const y = e.deltaY * devicePixelRatio;
+  return mac && Math.abs(y - Math.round(y)) > 1e-4; // a Mac makes fractions of notches, and whole pixels of fingers
+}
 view.addEventListener(
   'wheel',
   e => {
     e.preventDefault();
     const n = performance.now();
     // a mouse wheel zooms; two fingers on a trackpad slide, and pinching them zooms
-    if (n - wheelT > 220 && !e.ctrlKey)
-      mouse = e.deltaMode === 1 || (e.wheelDeltaY && !e.deltaX && Math.abs(e.wheelDeltaY + 3 * e.deltaY) > 1);
+    if (n - wheelT > 220 && !e.ctrlKey) mouse = isWheel(e);
     wheelT = n;
-    if (mouse && !e.ctrlKey) {
-      const by = -clamp(e.deltaY * (e.deltaMode === 1 ? 33 : 1), -160, 160) * 0.0042;
+    if (mouse && !e.ctrlKey && e.deltaY) {
+      const y = e.deltaY * (e.deltaMode === 1 ? 33 : 1), // a slow notch on a Mac is only 4 pixels
+        by = -Math.sign(y) * clamp(Math.abs(y), 14, 160) * 0.0042;
       return glide(by, ...at(e));
     }
     back = null;
@@ -482,7 +493,7 @@ view.addEventListener('pointerup', e => {
 });
 view.addEventListener('pointercancel', e => down.delete(e.pointerId));
 addEventListener('keydown', e => {
-  if (e.metaKey || e.ctrlKey || e.altKey || gallery.open) return;
+  if (!WORLD || e.metaKey || e.ctrlKey || e.altKey || gallery.open) return;
   stir();
   const go = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
   if (go && e.target.getAttribute?.('role') === 'radio') return; // arrows choose a style there
@@ -518,6 +529,7 @@ function fit() {
   view.height = Math.round(H * dpr);
 }
 addEventListener('resize', () => {
+  if (!WORLD) return fit();
   const atHome = Math.abs(depth) < 1e-6;
   fit();
   if (atHome) {
@@ -529,13 +541,58 @@ addEventListener('resize', () => {
 const gallery = $('gallery'),
   chosen = { art: ARTS[0], style: null, start: 0 }; // style is null until somebody picks one: then it stays
 const styleNow = () => chosen.style || chosen.art.style || 'painted';
-/** Dress the shapes anew, for the page and for the workers. Same place, unless it is another art form. */
-function wear(other) {
-  const text = $('art-' + chosen.art.id).textContent,
-    data = JSON.parse(text),
-    style = styleNow();
-  chosen.sets = data.sets;
-  chosen.start %= data.sets;
+/** A few words over the picture, for good or for some seconds. */
+function note(words = '', seconds = 0) {
+  if ($('note').textContent !== words) $('note').textContent = words;
+  if (seconds) setTimeout(() => $('note').textContent === words && note(), seconds * 1000);
+}
+const texts = new Map();
+/** The shapes of an art form, as text. They are fetched once; if that fails, twice more. */
+function shapes(id) {
+  if (!texts.has(id)) {
+    const rest = ms => new Promise(done => setTimeout(done, ms)),
+      text = HOST.shapes(id)
+        .catch(() => rest(700).then(() => HOST.shapes(id)))
+        .catch(() => rest(2000).then(() => HOST.shapes(id)));
+    texts.set(id, text);
+    text.catch(() => texts.delete(id)); // so that the next click tries again
+  }
+  return texts.get(id);
+}
+let shown = null, // what is on the screen: {art, style, start, kept: was the style picked}
+  asked = 0, // how many changes have been asked for, and which of them is on the screen
+  worn = 0,
+  anew = false; // go to the start of the art form
+/** Show what is chosen. Words and buttons change at once, the picture as soon as its shapes are here. */
+async function wear(restart = false) {
+  const mine = ++asked,
+    { art, start: colouring } = chosen;
+  anew ||= restart || art !== shown?.art;
+  mark();
+  note();
+  const slow = setTimeout(() => note(`Loading ${art.name}`), 600);
+  let text;
+  try {
+    text = await shapes(art.id);
+  } catch {
+    if (mine !== asked) return;
+    if (shown) note(`${art.name} did not load. Please try again.`, 6);
+    else note('The picture did not load. Please reload the page.');
+    worn = asked;
+    anew = false;
+    if (shown) Object.assign(chosen, { art: shown.art, style: shown.kept, start: shown.start }), mark();
+    return;
+  } finally {
+    clearTimeout(slow);
+  }
+  if (mine !== asked) return; // something else has been chosen meanwhile
+  note();
+  worn = mine;
+  const data = JSON.parse(text),
+    style = styleNow(),
+    turns = colouring - (shown?.start ?? 0), // how many colourings further
+    first = !shown;
+  shown = { art, style, start: colouring, kept: chosen.style };
   // keep what is on the screen until the new picture is ready
   if (view.width && pictures.length) {
     const canvas = Object.assign(document.createElement('canvas'), { width: view.width, height: view.height });
@@ -546,10 +603,11 @@ function wear(other) {
   if (making) drop(making), (making = null);
   queue.length = 0;
   fresh = true;
-  WORLD = world(dress(data, style, chosen.start));
+  WORLD = world(dress(data, style, colouring));
   way = traveller(WORLD);
-  for (const w of team) w.postMessage({ dress: text, style, start: chosen.start });
-  if (other) {
+  for (const w of team) w.postMessage({ dress: text, style, start: colouring });
+  if (anew) {
+    anew = false;
     back = null;
     stop();
     start();
@@ -559,24 +617,12 @@ function wear(other) {
     for (let p = place; p; p = p.up) line.unshift(p);
     const sets = data.colours.length,
       set = line[0].look % sets;
-    if (other === false && set < data.sets) line[0].look += ((set + 1) % data.sets) - set;
+    if (set < data.sets) line[0].look += ((((set + turns) % data.sets) + data.sets) % data.sets) - set;
     line.slice(1).forEach((p, i) => (p.look = WORLD.S[line[i].id].kids[p.kid].look[line[i].look]));
     if (diving) dive(true);
     touch();
   }
-  // the words
-  const { name, place: from, holds, thumb } = chosen.art;
-  $('name').textContent = name;
-  $('place').textContent = from;
-  $('holds').textContent = holds;
-  $('thumb').src = thumb;
-  document.title = name + ' · Art of India';
-  view.setAttribute('aria-label', `${name}, ${from}, endless. ${holds} Drag to move, pinch or scroll to zoom.`);
-  for (const b of document.querySelectorAll('[data-style]')) {
-    const on = b.dataset.style === style;
-    b.setAttribute('aria-checked', on);
-    b.tabIndex = on ? 0 : -1;
-  }
+  // the two dots: the largest areas of colour
   const S = WORLD.S[WORLD.whole.id],
     l = WORLD.whole.looks[0],
     seen = [WORLD.all[l].fill];
@@ -587,6 +633,32 @@ function wear(other) {
   }
   if (seen.length < 2) seen.push(WORLD.all[l].line);
   $('colours').firstElementChild.innerHTML = seen.map(c => `<i style="background:${c}"></i>`).join('');
+  if (first) {
+    for (const x of document.querySelectorAll('[inert]')) x.inert = false;
+    before = performance.now();
+    requestAnimationFrame(frame);
+  }
+  // have the neighbours ready, unless every byte counts
+  if (!navigator.connection?.saveData)
+    setTimeout(() => {
+      if (mine === asked) for (const by of [1, -1]) shapes(beside(by).id).catch(() => {});
+    }, 1500);
+}
+/** The words and buttons for what is chosen. */
+function mark() {
+  const { name, place: from, holds, thumb } = chosen.art,
+    style = styleNow();
+  $('name').textContent = name;
+  $('place').textContent = from;
+  $('holds').textContent = holds;
+  if ($('thumb').getAttribute('src') !== thumb) $('thumb').src = thumb;
+  document.title = `${name} · ${NAME}`;
+  view.setAttribute('aria-label', `${name}, ${from}, endless. ${holds} Drag to move, pinch or scroll to zoom.`);
+  for (const b of document.querySelectorAll('[data-style]')) {
+    const on = b.dataset.style === style;
+    b.setAttribute('aria-checked', on);
+    b.tabIndex = on ? 0 : -1;
+  }
   for (const b of $('rooms').querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.art === chosen.art.id);
   try {
     history.replaceState(null, '', '#' + [chosen.art.id, style, chosen.start].join('/'));
@@ -596,24 +668,25 @@ function visit(id) {
   if (id === chosen.art.id) return;
   chosen.art = ARTS.find(a => a.id === id);
   chosen.start = 0;
-  wear(true);
+  wear();
 }
-const step = by => visit(ARTS[(ARTS.indexOf(chosen.art) + by + ARTS.length) % ARTS.length].id);
+const beside = by => ARTS[(ARTS.indexOf(chosen.art) + by + ARTS.length) % ARTS.length],
+  step = by => visit(beside(by).id);
 function restyle(style) {
   if (style === styleNow()) return;
   chosen.style = style;
   wear();
 }
 function recolour() {
-  chosen.start = (chosen.start + 1) % chosen.sets;
-  wear(false);
+  chosen.start = (chosen.start + 1) % chosen.art.sets;
+  wear();
 }
 $('rooms').innerHTML = GROUPS.map(
   (g, i) =>
     `<h3>${g}</h3><div class="wall">${ARTS.filter(a => a.group === i)
       .map(
         a =>
-          `<button data-art="${a.id}"><img alt="" src="${a.thumb}" width="260" height="260"><b>${a.name}</b><small>${a.place}</small></button>`,
+          `<button data-art="${a.id}"><img alt="" src="${a.thumb}" width="260" height="260" loading="lazy"><b>${a.name}</b><small>${a.place}</small></button>`,
       )
       .join('')}</div>`,
 ).join('');
@@ -663,7 +736,7 @@ function open(words) {
   if (!art) return false;
   chosen.art = art;
   chosen.style = STYLES.includes(style) && style !== (art.style || 'painted') ? style : null;
-  chosen.start = Math.max(0, parseInt(colour) || 0);
+  chosen.start = Math.max(0, parseInt(colour) || 0) % art.sets;
   return true;
 }
 addEventListener('hashchange', () => {
@@ -671,8 +744,7 @@ addEventListener('hashchange', () => {
 });
 fit();
 open(location.hash);
-wear(true);
-requestAnimationFrame(frame);
+wear();
 // for the tests
 window.art = {
   get spot() {
@@ -701,7 +773,7 @@ window.art = {
     return { art: chosen.art.id, style: styleNow(), start: chosen.start };
   },
   get done() {
-    return settled === 'done' && !making && !gliding && !back && !ghost;
+    return worn === asked && settled === 'done' && !making && !gliding && !back && !ghost;
   },
   /** How sharp is the coarsest thing on the screen? 1 = as sharp as the screen, 0 = there is an edge with nothing beyond it. */
   get sharpness() {

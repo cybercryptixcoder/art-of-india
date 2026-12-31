@@ -2,7 +2,7 @@
 
 **The traditional art forms of India as endless worlds.** Wander in any direction. Zoom into any figure and find another scene living inside it, and another inside that, for as long as you like.
 
-> **New on the branch `one-line`: [one page with nineteen art forms](atlas/README.md)**, from Madhubani and Warli to Konark's wheel and a stepwell. Each is a true fractal, painted, carved or drawn. It is the current version. The rest of this page describes the first one.
+> **The current version is [Endless](atlas/README.md), in the folder `atlas`:** nineteen art forms on one page, from Madhubani and Warli to Konark's wheel and a stepwell. Each is a true fractal, painted, carved or drawn. The rest of this page describes the first version.
 >
 > ![Every art form, painted, carved and drawn](atlas/images/styles.jpg)
 

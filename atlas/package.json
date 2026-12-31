@@ -1,0 +1,25 @@
+{
+  "name": "endless",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Indian art you can zoom into for ever.",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && node serve.mjs",
+    "test": "node test.mjs",
+    "one-file": "node build.mjs --one-file",
+    "format": "prettier --print-width 130 --single-quote --arrow-parens avoid --write \"*.mjs\" \"*.js\""
+  },
+  "devDependencies": {
+    "playwright": "^1.48.0",
+    "prettier": "3.3.3",
+    "sharp": "^0.33.5"
+  },
+  "license": "UNLICENSED",
+  "author": "Shreyas Naik",
+  "homepage": "https://endless.apparentlyworks.com",
+  "engines": {
+    "node": ">=20"
+  }
+}

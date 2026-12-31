@@ -1,7 +1,8 @@
 // Turns a drawing into plain data: the outline, line work and contents of each kind of shape, and the colours.
 // Laying out a drawing takes seconds, reading the data takes milliseconds.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { linesOf } from './lines.mjs';
-import { ARTS } from './arts.mjs';
 
 const fix = (v, n) => +v.toFixed(n),
   flat = pts => pts.flatMap(p => [fix(p[0], 4), fix(p[1], 4)]);
@@ -10,9 +11,15 @@ const FIXES = {
   // seen from outside, the disc is itself a mirror: so a mirror has the colour of the disc it holds
   lippan: d => (d.colours[0] = { ...d.colours[0], mirror: d.colours[0].ground }),
 };
-export async function pack(id) {
-  const art = ARTS.find(a => a.id === id),
-    d = (await import(art.from)).design(),
+/** Changes whenever the data would. */
+export function mark(art) {
+  const all = createHash('sha1');
+  for (const f of ['pack.mjs', 'lines.mjs', art.from, '../mockups/ten/kit.mjs', '../mockups/carved/shapes.mjs'])
+    all.update(readFileSync(new URL(f, import.meta.url), 'utf8'));
+  return all.update(JSON.stringify(art)).digest('hex').slice(0, 12);
+}
+export async function lay(art) {
+  const d = (await import(art.from)).design(),
     kinds = Object.keys(d.shapes),
     fills = [...new Set(['ground', ...kinds.flatMap(k => d.shapes[k].holds.map(h => h.fill))])];
   let { colours } = d;
@@ -21,7 +28,7 @@ export async function pack(id) {
       Object.fromEntries([...fills.map(f => [f, d.colour(set, f, 0)]), ['line', d.ink]]),
     );
   d.colours = colours.map(c => ({ ...c }));
-  FIXES[id]?.(d);
+  FIXES[art.id]?.(d);
   const looks = [], // [fill, turn, pal or -1, cut]
     find = {};
   const lookOf = h => {
@@ -30,7 +37,7 @@ export async function pack(id) {
     return (find[key] ??= looks.push(l) - 1);
   };
   return {
-    id,
+    id: art.id,
     first: kinds.indexOf(d.first),
     sets: d.sets, // colour sets that take turns
     fills,

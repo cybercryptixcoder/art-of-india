@@ -113,6 +113,16 @@ The owner asked for all the drawings to become fractals, on one page that switch
 
 **Lesson: with one rule and one engine, a new art form is a drawing and one line in a list.**
 
+## Getting it ready for visitors (31 December)
+
+The owner chose the name Endless and asked for the repo to be made ready to deploy, without deploying it. The page worked, but could not have gone live as it was.
+
+- **One big file is handy to pass around and wrong for the web.** It took 1.1 MB before anything appeared, and the standard security headers forbid scripts inside the page. Split into files, the first visit is 105 KB and the headers stay as they are.
+- **Try other browsers before assuming.** The engines of Safari and Firefox can be installed next to Chrome with one command, and took minutes to run. They showed that a mouse wheel slid the picture instead of zooming. The same was likely in Chrome on a Mac, where a slowly turned wheel gives numbers much like a trackpad's.
+- **Loading things later brings new cases.** What if the next art form is slow, or never comes, or something else is chosen meanwhile? Each now has a clear answer and a test.
+
+**Lesson: test what will be served, with the headers it will be served with.**
+
 ## The black flicker
 
 During a dive, the screen began flashing black and white. It could not be reproduced on the test machine, which has no graphics chip, so **this explanation is a well-supported guess, not a proven cause**:

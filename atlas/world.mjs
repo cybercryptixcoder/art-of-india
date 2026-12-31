@@ -6,7 +6,7 @@
 //
 // "look" is a number that stands for a colour set, a colour and so on. kid.look[l] = the look of a kid in a shape with look l.
 
-import { then, undo, HERE } from '../endless/place.mjs';
+import { then, undo, HERE } from './place.mjs';
 
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 const DEEPEST = 0.34; // no edge in the stone is wider than this, in units of the drawing

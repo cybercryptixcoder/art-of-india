@@ -10,7 +10,7 @@
 // A place is {id, look, up: the place around it, kid: which of its kids this is}. T (always kept apart from it) says where
 // that shape lies on the screen: units there are pixels, 0,0 is the middle, y points up.
 
-import { move, then, undo, HERE } from '../endless/place.mjs';
+import { move, then, undo, HERE } from './place.mjs';
 
 /** A fixed number from 0 to 1 for each pair. The same every time: nothing here is left to chance. */
 export const pick = (a, b) => {

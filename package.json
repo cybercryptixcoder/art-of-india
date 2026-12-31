@@ -12,7 +12,9 @@
     "endless:build": "node endless/build.mjs",
     "endless:test": "node endless/build.mjs && node endless/test.mjs",
     "atlas:build": "node atlas/build.mjs",
-    "atlas:test": "node atlas/build.mjs && node atlas/test.mjs",
+    "atlas:start": "node atlas/build.mjs && node atlas/serve.mjs",
+    "atlas:test": "node atlas/test.mjs",
+    "atlas:one-file": "node atlas/build.mjs --one-file",
     "compare": "node tests/compare.mjs",
     "stills": "node tools/stills.mjs",
     "format": "npx prettier@3.3.3 --print-width 130 --single-quote --arrow-parens avoid --write \"src/**/*.js\" \"tests/*.mjs\" \"tools/*.mjs\" build.mjs"

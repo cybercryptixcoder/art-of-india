@@ -10,7 +10,7 @@
 // lower right, and its own edge is lit on one side and dark on the other. In a shape that is cut in, the shadow lies inside.
 // All of this is flat colour in proportion to the shape, so zooming changes its size and nothing else.
 
-import { then } from '../endless/place.mjs';
+import { then } from './place.mjs';
 
 // ---- Outlines ----
 // An outline is a list of points. Joined by straight lines it would show corners once it is enlarged enough, so each piece
