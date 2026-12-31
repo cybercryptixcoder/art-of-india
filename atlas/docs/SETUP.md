@@ -1,21 +1,16 @@
 # Endless — setup
 
-**Not live yet.** The public repo is ready and the owner has approved going live (31 December 2026). Nothing has been created on Cloudflare.
+Live: https://endless.apparentlyworks.com · Pages host: write the real one here · Record: aw-platform `projects/endless.md`
 
-Live, once deployed: https://endless.apparentlyworks.com · Pages host: write the real one here · Record: aw-platform `projects/endless.md`
+The owner approved going live on 31 December 2026 and is deploying it in another conversation. When it is live, these are still to do, by the contract in `aw-platform`:
 
-## What is left
-
-By the deployment contract and the playbook in `aw-platform`. Steps 0 to 2 are done, apart from what is listed under "Not checked yet".
-
-1. **The owner signs in to Cloudflare** in his Chrome. The rest is done there for him.
-2. **Pages, subdomain, analytics (steps 3 to 5)** with the settings below.
-3. **Check it live (step 7).** `URL=https://endless.apparentlyworks.com node test.mjs site page phone` runs the tests against the live site.
-4. **Short link and record (steps 8 and 9).** The two lines `/endless` and `/endless/*` in the hub's `public/_redirects`, the website field of this repo, the word "soon" in the README, and the record. What the record needs is at the end of this page.
+- Check it: `URL=https://endless.apparentlyworks.com node test.mjs site page phone` runs the tests against the live site.
+- Take the word "soon" out of the README, and write down the Pages host above.
+- The short link in the hub, the website field of the repo, and the record. What the record needs is at the end of this page.
 
 ## Two repos
 
-The site is made in the folder `atlas` of the workshop repo, [art-of-india](https://github.com/cybercryptixcoder/art-of-india), next to the drawings. The public repo `endless` is a copy of that folder and is what gets deployed. So make changes in `atlas`, and then copy them over:
+The site is made in the folder `atlas` of the workshop repo, [art-of-india](https://github.com/cybercryptixcoder/art-of-india), next to the drawings. The public repo `endless` is a copy of that folder, with only what ships. Either one can be deployed, and both give the same files. Make changes in `atlas`, and then copy them over:
 
 ```sh
 cd art-of-india && git archive HEAD:atlas | tar -x -C ../endless     # then commit and push in endless
@@ -25,7 +20,7 @@ If the name or the address changes, change `site.json`, `package.json` and the R
 
 ## Cloudflare Pages
 - Project: endless · production branch: main · root directory: / · build: `npm run build` · output: `dist`
-- Repo: `cybercryptixcoder/endless`
+- That is for the repo `cybercryptixcoder/endless`. From `cybercryptixcoder/art-of-india`, build with `node build.mjs`; everything else is the same
 - Previews: every branch at `<branch>.<pages-host>.pages.dev`
 - Web Analytics: on, after the subdomain is Active
 

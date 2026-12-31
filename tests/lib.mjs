@@ -9,7 +9,7 @@ export { sharp };
 export const ROOT = fileURLToPath(new URL('..', import.meta.url));
 export const OUT = resolve(ROOT, 'tests/out');
 mkdirSync(OUT, { recursive: true });
-export const PAGE = pathToFileURL(resolve(ROOT, 'dist/index.html')).href;
+export const PAGE = pathToFileURL(resolve(ROOT, 'first/index.html')).href;
 
 /** Set CHROME to a browser of your own, otherwise an installed Chrome is used, otherwise Playwright's. */
 export function launch() {

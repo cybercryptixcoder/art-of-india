@@ -27,8 +27,8 @@ MB.pot = {
 };
 ```
 
-3. **Look at it.** `npm run build && npm run stills` redraws `docs/images/figures.jpg` with every figure in both themes.
-4. **Test.** `npm test`.
+3. **Look at it.** `npm run first:build && npm run stills` redraws `docs/images/figures.jpg` with every figure in both themes.
+4. **Test.** `npm run first:test`.
 
 ### What makes a figure good
 
@@ -61,7 +61,7 @@ A figure that is new changes which figures get picked everywhere, so **every wor
 - A light ground must be lighter than 0.56 on the scale of `lum()`, a dark one darker.
 - Separate figure from ground by **lightness**, and never by red against green alone, so colour-blind people can read it.
 - Never use `#010203`. The engine uses it as a marker.
-- `npm test` treats pure black as a failure, so keep ink at `#19141f` or similar.
+- `npm run first:test` treats pure black as a failure, so keep ink at `#19141f` or similar.
 
 ## A new art form
 

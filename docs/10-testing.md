@@ -4,12 +4,12 @@ Every test opens the finished page in a real Chrome and looks at what is on the 
 
 ```bash
 npm install
-npm test                       # everything, about 12 minutes
+npm run first:test             # everything, about 12 minutes
 npm run test:e2e               # controls, crashes, long dive, 60 worlds deep, phone
 npm run test:zoom              # is the zoom real?
 DIVE_SECONDS=30 npm run test:e2e     # quicker
 node tests/true-zoom.mjs dive        # just one of: in, out, outback, dive, pan
-CHROME=/path/to/chrome npm test      # use this browser
+CHROME=/path/to/chrome npm run first:test      # use this browser
 ```
 
 If no Chrome is found, run `npx playwright install chromium`. Screenshots are saved in `tests/out/`.
@@ -23,8 +23,8 @@ If no Chrome is found, run `npx playwright install chromium`. Screenshots are sa
 **`tests/compare.mjs`**: paints the same tiles with two builds and compares every pixel. Use it after a clean-up that should change nothing:
 
 ```bash
-git show HEAD:dist/index.html > /tmp/before.html
-npm run build && npm run compare -- /tmp/before.html
+git show HEAD:first/index.html > /tmp/before.html
+npm run first:build && npm run compare -- /tmp/before.html
 ```
 
 **Last full run:** 29 December 2026, from a fresh copy of this repo, in Chrome on Linux without a graphics chip. Everything passed. The largest change in any true-zoom step was 1.8%.

@@ -269,7 +269,9 @@ if (part('site')) {
   await relic.goto(PAGE);
   await relic.waitForTimeout(400);
   say(
-    /recent version/.test(await relic.textContent('#note')) && (await relic.isVisible('#note')) && !(await relic.isVisible('.dock')),
+    /recent version/.test(await relic.textContent('#note')) &&
+      (await relic.isVisible('#note')) &&
+      !(await relic.isVisible('.dock')),
     'an old browser is told so, and shows no buttons that cannot work',
   );
   await old.close();

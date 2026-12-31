@@ -6,7 +6,10 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node tests/e2e.mjs && node tests/true-zoom.mjs",
+    "start": "node build.mjs && node atlas/serve.mjs",
+    "test": "node atlas/test.mjs",
+    "first:build": "node tools/build-first.mjs",
+    "first:test": "node tools/build-first.mjs && node tests/e2e.mjs && node tests/true-zoom.mjs",
     "test:e2e": "node tests/e2e.mjs",
     "test:zoom": "node tests/true-zoom.mjs",
     "endless:build": "node endless/build.mjs",
@@ -17,7 +20,7 @@
     "atlas:one-file": "node atlas/build.mjs --one-file",
     "compare": "node tests/compare.mjs",
     "stills": "node tools/stills.mjs",
-    "format": "npx prettier@3.3.3 --print-width 130 --single-quote --arrow-parens avoid --write \"src/**/*.js\" \"tests/*.mjs\" \"tools/*.mjs\" build.mjs"
+    "format": "npx prettier@3.3.3 --print-width 130 --single-quote --arrow-parens avoid --write \"src/**/*.js\" \"tests/*.mjs\" \"tools/*.mjs\" \"atlas/*.mjs\" \"atlas/*.js\" build.mjs"
   },
   "devDependencies": {
     "playwright": "^1.48.0",

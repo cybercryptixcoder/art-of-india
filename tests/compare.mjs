@@ -1,5 +1,5 @@
 // Did a clean-up change the picture? Paints the same tiles with two builds and compares every pixel.
-// Run: git show main:dist/index.html > /tmp/before.html && npm run build && npm run compare -- /tmp/before.html
+// Run: git show main:first/index.html > /tmp/before.html && npm run first:build && npm run compare -- /tmp/before.html
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { launch, PAGE } from './lib.mjs';

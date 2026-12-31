@@ -169,7 +169,7 @@ if (mode === 'poster') {
   await save('patches-and-windows.jpg', await still({ across: 15, w: 1800, h: 1200, marks: true }), 1200);
   await save('zoom-into-a-fish.jpg', await strip([1, 2.2, 3.4, 4.6], 'fish'), 1600);
   const p = await browser.newPage({ viewport: { width: 760, height: 640 }, deviceScaleFactor: 2 });
-  await p.goto(PAGE.replace('dist/index.html', 'docs/interactive/fractal-types.html'));
+  await p.goto(PAGE.replace('first/index.html', 'docs/interactive/fractal-types.html'));
   await p.locator('main').screenshot({ path: '/tmp/fractal-types.png' });
   await save('fractal-types.png'.replace('png', 'jpg'), '/tmp/fractal-types.png', 1200);
 }

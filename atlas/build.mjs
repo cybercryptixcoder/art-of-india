@@ -1,7 +1,8 @@
 // Puts the site together: node build.mjs              -> dist/, ready to be served by any plain web server
 //                         node build.mjs --one-file   -> one-file/index.html, everything in a single file
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { ARTS, GROUPS } from './arts.mjs';
 
 export const SITE = JSON.parse(readFileSync(new URL('site.json', import.meta.url), 'utf8')); // its name, title and address
@@ -149,7 +150,7 @@ export async function build(oneFile = false) {
   }
   return out;
 }
-if (process.argv[1]?.endsWith('build.mjs')) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const oneFile = process.argv.includes('--one-file');
   await build(oneFile);
   console.log(oneFile ? 'one-file/index.html is ready' : 'dist/ is ready');

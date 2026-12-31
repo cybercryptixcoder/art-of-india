@@ -4,7 +4,7 @@
 
 A place where you can switch between the traditional art forms of India and see each one as an endless world. Scroll in any direction and the picture never stops and never settles into a repeat. Zoom into any figure and there is a whole new scene living inside it, in the same style, and inside that another, for as long as you like. Zoom out and the scene you were in turns out to be the inside of something bigger.
 
-The first art form is **Madhubani** (also called Mithila painting), from the Mithila region of Bihar. It works today: see `dist/index.html`.
+The first art form is **Madhubani** (also called Mithila painting), from the Mithila region of Bihar. It works today: see `first/index.html`.
 
 ## What it should feel like
 

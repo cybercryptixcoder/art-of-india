@@ -4,9 +4,9 @@
 
 > **Start with [`atlas/`](atlas/README.md).** It is the current version, and its name is **Endless**: one page with nineteen art forms, each an endless fractal, in three styles. The first version, in `src/`, is described further down.
 >
-> **It is one step away from being live.** The owner said to deploy it on 31 December 2026. The public repo [cybercryptixcoder/endless](https://github.com/cybercryptixcoder/endless) is ready. What is missing is Cloudflare, where he has to sign in first. [atlas/docs/SETUP.md](atlas/docs/SETUP.md) says what is left.
+> **The owner is deploying it from another conversation** (31 December 2026), to `endless.apparentlyworks.com`. This repo and the clean copy [cybercryptixcoder/endless](https://github.com/cybercryptixcoder/endless) both hold the right code, and build the same files. Settings: [docs/SETUP.md](docs/SETUP.md).
 >
-> **Do not deploy the first version.** On 31 December another session prepared it for `endless.apparentlyworks.com` (commit `7ced35a`). The owner decided that Endless replaces it. That commit is kept in the history, and nothing of it is used.
+> **Do not deploy the first version.** It was prepared for that address for a short while (commit `7ced35a`), and the owner decided that Endless replaces it. Since then `npm run build` and `dist/` are Endless, and the first version is built into `first/`.
 
 ## How Endless came about
 
@@ -25,7 +25,7 @@ The owner judged the first version not to be a real fractal: it fills space with
 
 **Rules he set:** one rule without exceptions; everything decided in the drawing of level 1; whole shapes only, patterns only, one layer; a real zoom. **Dropped by him on 30 December:** that a drawing must be one unbroken line.
 
-**`atlas/` is a complete repo of its own.** It builds without the rest of this one, because the drawings are kept as data in `atlas/data/`. The deployment contract (private repo `aw-platform`) asks for a clean public repo with only what ships. That is `cybercryptixcoder/endless`, a copy of `atlas/`. Make changes in `atlas/` and copy them over with the command in SETUP.md. `aw-platform` gets its record once the site is live.
+**`atlas/` is a complete repo of its own.** It builds without the rest of this one, because the drawings are kept as data in `atlas/data/`. The deployment contract (private repo `aw-platform`) asks for a clean public repo with only what ships. That is `cybercryptixcoder/endless`, a copy of `atlas/`. Make changes in `atlas/`, run `npm run build`, and copy them over with the command in [atlas/docs/SETUP.md](atlas/docs/SETUP.md).
 
 **Where it can be seen now.** As a private claude.ai artifact called **Art of India** (id `12d2986b-933d-4fde-afa4-728c7020b3c3`), from before it was named and split into files. Only the owner can open it. To update it: `npm run atlas:one-file`, then publish `atlas/one-file/index.html` as its `index.html`.
 
@@ -44,7 +44,7 @@ The owner judged the first version not to be a real fractal: it fills space with
 
 ## Start here
 
-1. `npm install && npm run build`, then open `dist/index.html`. Play for five minutes.
+1. Open `first/index.html`. Play for five minutes.
 2. Read [the concept](docs/01-concept.md), then [history and lessons](docs/11-history-and-lessons.md).
 3. Read [how it works](docs/07-how-it-works.md) before touching `src/`.
 4. Pick from [next steps](docs/12-ideas-and-next-steps.md).
@@ -73,7 +73,7 @@ Ask the owner which of these comes first. Neither has been decided.
 
 ## Where it is published
 
-As a private claude.ai artifact called **Endless Madhubani** (id `e1c1e6f7-76ab-4a0f-8a39-a5c2a5c629d5`). Only the owner can open it. To update it, publish `dist/index.html` as its `index.html`.
+As a private claude.ai artifact called **Endless Madhubani** (id `e1c1e6f7-76ab-4a0f-8a39-a5c2a5c629d5`). Only the owner can open it. To update it, publish `first/index.html` as its `index.html`.
 
 **The published copy is older than this repo.** It is the version of 21 December, without two fixes made on 29 December: the crash beside a figure, and a stray line on the sun. See [docs/11](docs/11-history-and-lessons.md).
 

@@ -12,7 +12,7 @@ The first art form is **Madhubani** (Mithila painting), from Bihar. Fish, elepha
 
 ## Try it
 
-Download [`dist/index.html`](dist/index.html) and open it in Chrome. That one file is the whole thing.
+Download [`first/index.html`](first/index.html) and open it in Chrome. That one file is the whole thing.
 
 | | |
 |---|---|
@@ -54,7 +54,7 @@ What you see from far away is what you find when you get there. Nothing fades, s
 ## Make a wallpaper
 
 ```bash
-npm install && npm run build
+npm install && npm run first:build
 npm run stills -- poster --seed 7 --across 14 --w 3840 --h 2160 --out wallpaper.png
 ```
 
