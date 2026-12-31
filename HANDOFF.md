@@ -4,7 +4,7 @@
 
 > **Start with [`atlas/`](atlas/README.md).** It is the current version, and its name is **Endless**: one page with nineteen art forms, each an endless fractal, in three styles. The first version, in `src/`, is described further down.
 >
-> **The owner is deploying it from another conversation** (31 December 2026), to `endless.apparentlyworks.com`. This repo and the clean copy [cybercryptixcoder/endless](https://github.com/cybercryptixcoder/endless) both hold the right code, and build the same files. Settings: [docs/SETUP.md](docs/SETUP.md).
+> **Live at https://endless.apparentlyworks.com since 31 December 2026, deployed from this repo** (Cloudflare Pages project `endless`, `node build.mjs`, `dist`). A push to `main` here is the live deploy. The clean copy [cybercryptixcoder/endless](https://github.com/cybercryptixcoder/endless) builds the same files and is kept in step, but is not connected to Cloudflare: the owner chose this repo, knowing it bends the contract's clean-repo rule (D6). Settings: [docs/SETUP.md](docs/SETUP.md).
 >
 > **Do not deploy the first version.** It was prepared for that address for a short while (commit `7ced35a`), and the owner decided that Endless replaces it. Since then `npm run build` and `dist/` are Endless, and the first version is built into `first/`.
 

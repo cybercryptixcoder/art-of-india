@@ -1,12 +1,8 @@
 # Endless — setup
 
-Live: https://endless.apparentlyworks.com · Pages host: write the real one here · Record: aw-platform `projects/endless.md`
+Live: https://endless.apparentlyworks.com · Pages host: endless-4xr.pages.dev · Record: aw-platform `projects/endless.md`
 
-The owner approved going live on 31 December 2026 and is deploying it in another conversation. When it is live, these are still to do, by the contract in `aw-platform`:
-
-- Check it: `URL=https://endless.apparentlyworks.com node test.mjs site page phone` runs the tests against the live site.
-- Take the word "soon" out of the README, and write down the Pages host above.
-- The short link in the hub, the website field of the repo, and the record. What the record needs is at the end of this page.
+Live since 31 December 2026. The Cloudflare Pages project `endless` deploys from **`cybercryptixcoder/art-of-india`** (`main`, build `node build.mjs`), not from this repo: the owner chose that on 31 December 2026, knowing it bends contract D6 (a clean repo per project). This repo builds exactly the same files and stays the clean public copy. Keep the two in step as below.
 
 ## Two repos
 
@@ -19,10 +15,12 @@ cd art-of-india && git archive HEAD:atlas | tar -x -C ../endless     # then comm
 If the name or the address changes, change `site.json`, `package.json` and the README. Everything else follows from `site.json`.
 
 ## Cloudflare Pages
-- Project: endless · production branch: main · root directory: / · build: `npm run build` · output: `dist`
-- That is for the repo `cybercryptixcoder/endless`. From `cybercryptixcoder/art-of-india`, build with `node build.mjs`; everything else is the same
-- Previews: every branch at `<branch>.<pages-host>.pages.dev`
-- Web Analytics: on, after the subdomain is Active
+- Project: endless · connected repo: `cybercryptixcoder/art-of-india` · production branch: main · root directory: / · build: `node build.mjs` · output: `dist`
+- From this repo, `cybercryptixcoder/endless`, the build is `npm run build`, with everything else the same. It is not connected to Cloudflare.
+- Pages host: endless-4xr.pages.dev (the plain name was taken)
+- Custom domain: endless.apparentlyworks.com, attached in the project's Custom domains tab
+- Previews: every branch of art-of-india at `<branch>.endless-4xr.pages.dev`
+- Web Analytics: on, turned on after the subdomain was Active
 
 ## Bindings
 none
@@ -31,6 +29,8 @@ none
 | Name | Value or default | What it does |
 |---|---|---|
 | NODE_VERSION | 22 | Same as `.nvmrc` |
+| SKIP_DEPENDENCY_INSTALL | 1 | The build needs nothing but Node, so Pages skips installing the test tools |
+| PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD | 1 | Safety net: if the test tools are installed anyway, no browser is downloaded |
 
 ## Secrets (names only)
 none

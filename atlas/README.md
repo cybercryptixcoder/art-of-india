@@ -4,7 +4,7 @@
 
 Indian art you can zoom into for ever. Nineteen art forms, from Madhubani and Warli painting to the carved wheel of Konark, are each drawn as one picture that holds itself: every feather holds the whole peacock, every door opens on the whole doorway. Zoom in, and there is always another one. Zoom out, and the picture turns out to be a small part of a bigger one.
 
-**Live soon:** https://endless.apparentlyworks.com
+**Live:** https://endless.apparentlyworks.com
 
 ![One dive: a doorway, a dancer on it, a bead on her, a flower on the bead, and in the flower the whole doorway again](images/dive-doorway.jpg)
 
