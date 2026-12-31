@@ -100,6 +100,19 @@ Both the second and the third mockup became endless pages, with one engine: [`en
 - **Tiny shapes should be painted in their average colour,** not in their own. Then nothing flashes when they grow and open up.
 - **Check why a test fails before changing its limit.** Twice a comparison was slightly over. Once the limit was too strict, once the test was looking at blank paper beside the drawing. A guess ("it is only the finest details") had been wrong.
 
+## One page for all of them (31 December)
+
+The owner asked for all the drawings to become fractals, on one page that switches between art forms and styles. He also dropped the one-line rule: it had been there only because nothing else ruled the drawing, and now the fractal rule does. The result is [`atlas`](../atlas/README.md).
+
+- **A rule can have done its job.** The one-line rule led to clean, closed shapes. Those stay. What came back are lines inside the shapes: eyes, veins, folds, second outlines.
+- **Not everything gets richer with more lines.** Warli with inner lines was no longer Warli.
+- **Paint all shadows first, then the shapes.** At first each shape was painted with its shadow, one after the other. Shadows then fell on neighbours that lie at the same height, and on spots the dive was heading for.
+- **Work out only what crosses the screen.** Zoomed in far, a carved edge is thousands of screens long. Tracing it in full used up all memory.
+- **A dive can end up in a line or in a speck.** Spots under a line, and shapes that are tiny in their parent, led to long stretches of one colour. The dive now leaves them out.
+- **Twice the test was wrong, not the page.** One test forbade empty space in Warli. Another zoomed at a spot near the edge, which the page moves inwards on purpose. Both were checked by eye before the test was changed.
+
+**Lesson: with one rule and one engine, a new art form is a drawing and one line in a list.**
+
 ## The black flicker
 
 During a dive, the screen began flashing black and white. It could not be reproduced on the test machine, which has no graphics chip, so **this explanation is a well-supported guess, not a proven cause**:

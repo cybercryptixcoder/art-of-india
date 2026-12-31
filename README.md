@@ -2,6 +2,10 @@
 
 **The traditional art forms of India as endless worlds.** Wander in any direction. Zoom into any figure and find another scene living inside it, and another inside that, for as long as you like.
 
+> **New on the branch `one-line`: [one page with nineteen art forms](atlas/README.md)**, from Madhubani and Warli to Konark's wheel and a stepwell. Each is a true fractal, painted, carved or drawn. It is the current version. The rest of this page describes the first one.
+>
+> ![Every art form, painted, carved and drawn](atlas/images/styles.jpg)
+
 ![Endless Madhubani](docs/images/hero.jpg)
 
 The first art form is **Madhubani** (Mithila painting), from Bihar. Fish, elephants, peacocks, trees, lotuses, suns, turtles, birds, women and snakes, with every gap filled with flowers. It is all drawn live by code: no image files, no image generator, no libraries.
@@ -38,7 +42,7 @@ What you see from far away is what you find when you get there. Nothing fades, s
 | [02 Fractals and tiling](docs/02-fractals-and-tiling.md) | Inward, outward, deeper, replacement, tiling: explained, with an [interactive page](docs/interactive/fractal-types.html) |
 | [03 Glossary](docs/03-glossary.md) | Every term used here |
 | [04 Inspiration](docs/04-inspiration.md) | An alphabet, an endless Chinese landscape, and an infinite zoom |
-| [05 Indian art forms](docs/05-indian-art-forms.md) | Thirteen traditions, and what each could become |
+| [05 Indian art forms](docs/05-indian-art-forms.md) | Nineteen traditions, and what makes each itself |
 | [06 Research](docs/06-research.md) | Papers and projects, and whether this has been done before |
 | [07 How it works](docs/07-how-it-works.md) | The engine, in plain words |
 | [08 Code reference](docs/08-code-reference.md) | Every file and its main functions |

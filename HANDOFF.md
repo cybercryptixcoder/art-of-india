@@ -1,10 +1,33 @@
 # Handoff
 
-*As of 29 December 2026. Keep this page current: whoever stops working updates it.*
+*As of 31 December 2026. Keep this page current: whoever stops working updates it.*
 
-> **Branch `one-line`, 30 December 2026: a change of direction.** The owner judged the version on `main` not to be a real fractal: it fills space with scattered figures, and zooming leads to more scatter. The new idea is one drawing, made with one unbroken line, whose parts are smaller copies of the whole. The owner approved the look of the first design, [mockups/one-line](mockups/one-line/README.md), and then asked for one in which every closed shape repeats: [mockups/every-shape](mockups/every-shape/README.md). The owner rejected how that one worked: copies were fitted into gaps, which is many decisions instead of one rule. The third, [mockups/one-rule](mockups/one-rule/README.md), has one plan and one rule: *every shape holds whatever the biggest one of that shape holds*. The owner then asked for an endless zoom of both the second and the third: **[endless](endless/README.md), built and tested.** He then asked for a fuller level 1, as pictures first: **[mockups/filled](mockups/filled/README.md) has two, and waits for his choice.** Level 1 now has strict rules (whole shapes only, patterns only, one layer); read them there before drawing anything. He then asked for other art forms, about ten, with a focus on complexity: **[mockups/ten](mockups/ten/README.md) has ten, each at levels 1 and 2, and waits for his choice of which to take further.** Then he asked for something more complicated, from the carved walls of temples and palaces: **[mockups/carved](mockups/carved/README.md) has eight, with real depth in the stone, and waits for the same choice.** Keep all mockups as they are. Design changes to the one-rule peacock go into `plan.mjs` only; never add an exception to the rule. Next, once a drawing is chosen: make it endless (one file like `endless/one-rule.mjs`), test in Safari and on a real phone, then the art forms he picks from `mockups/ten` and `mockups/carved` (one adapter file each, like `endless/one-rule.mjs`; the endless painter does not know `relief`, `cut` and shapes without a line yet), then merging into `main`. Everything below describes `main`.
+> **Working on the branch `one-line`? Start with [`atlas/`](atlas/README.md).** It is the current version: one page with nineteen art forms, each an endless fractal, in three styles. Built and tested on 31 December. Everything below the next section describes the older version on `main`.
 
-## Where things stand
+## The branch `one-line`
+
+**How it came about.** The owner judged the version on `main` not to be a real fractal: it fills space with scattered figures, and zooming leads to more scatter. What followed, in order. Keep all of it as it is, `atlas` reads its drawings from there:
+
+| | |
+|---|---|
+| [mockups/one-line](mockups/one-line/README.md) | One unbroken line. He liked the look |
+| [mockups/every-shape](mockups/every-shape/README.md) | Copies fitted into gaps by a program. Rejected: many decisions instead of one rule |
+| [mockups/one-rule](mockups/one-rule/README.md) | One plan, one rule: *every shape holds whatever the biggest one of that shape holds* |
+| [endless](endless/README.md) | Those last two as endless zooms. `atlas` uses its `place.mjs` |
+| [mockups/filled](mockups/filled/README.md) | A fuller peacock, and strict rules for level 1. Read them before drawing anything |
+| [mockups/ten](mockups/ten/README.md) | Ten art forms |
+| [mockups/carved](mockups/carved/README.md) | Eight temples and palaces, with depth |
+| **[atlas](atlas/README.md)** | **All of them on one page** |
+
+**Rules he set:** one rule without exceptions; everything decided in the drawing of level 1; whole shapes only, patterns only, one layer; a real zoom. **Dropped by him on 30 December:** that a drawing must be one unbroken line.
+
+**Next, not decided yet. Ask him:**
+- Try it in Safari and on a real phone. Neither has been tested.
+- Links that remember the exact place, and saving a picture as a wallpaper.
+- More art forms. [How](atlas/README.md#adding-an-art-form).
+- Merging into `main`, and whether `atlas` then replaces the old page.
+
+## Where things stand on `main`
 
 **Works:** Endless Madhubani. Ten figures. Endless in every direction, in and out. A true zoom. Drag, scroll, pinch, keys, double-click to step inside, an automatic dive, new worlds.
 
@@ -40,7 +63,6 @@ Ask the owner which of these comes first. Neither has been decided.
 ## Waiting for the owner
 
 - Which licence, if any.
-- Which art form comes next.
 - The final name.
 - Whether to show it to a Mithila artist, and who.
 

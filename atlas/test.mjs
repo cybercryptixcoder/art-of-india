@@ -1,0 +1,498 @@
+// Uses the page the way a person would, in a real browser, and tests the engine on every art form.
+//     node atlas/build.mjs && node atlas/test.mjs            everything, about 15 minutes
+//     node atlas/test.mjs engine | page | tour | phone       one part;   ONLY=gond,wall for some art forms
+import { mkdirSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { launch, sharp } from '../tests/lib.mjs';
+import { ARTS } from './arts.mjs';
+import { data, engine } from './build.mjs';
+
+const OUT = fileURLToPath(new URL('../tests/out/', import.meta.url)),
+  PAGE = new URL('dist/index.html', import.meta.url).href;
+mkdirSync(OUT, { recursive: true });
+let bad = 0;
+const say = (ok, what, detail = '') => {
+  if (!ok) bad++;
+  console.log(`  ${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? ': ' + detail : ''}`);
+};
+const parts = process.argv.slice(2).filter(a => !a.startsWith('-')),
+  part = name => !parts.length || parts.includes(name),
+  arts = ARTS.filter(a => !process.env.ONLY || process.env.ONLY.split(',').includes(a.id));
+const raw = async (img, f = x => x) => (await f(sharp(img).removeAlpha()).raw().toBuffer({ resolveWithObject: true })).data;
+/** Average difference between two pictures of the same size, 0 to 255. */
+const apart = (a, b) => a.reduce((t, v, i) => t + Math.abs(v - b[i]), 0) / a.length;
+/** How much there is to see: the spread of the colours. */
+const spread = async img => (await sharp(img).stats()).channels.slice(0, 3).reduce((t, c) => t + c.stdev, 0) / 3;
+const browser = await launch();
+
+if (part('engine')) {
+  console.log('\nThe engine, on every art form');
+  const page = await browser.newPage();
+  page.on('pageerror', e => say(false, 'script error', e.message));
+  await page.setContent('<body></body>');
+  await page.evaluate(src => void (0, eval)(src.replace(/^const /gm, 'var ')), engine);
+  for (const a of arts)
+    for (const style of [a.style || 'painted', a.style ? 'painted' : 'carved', 'drawn']) {
+      const r = await page.evaluate(
+        ([text, style]) => {
+          const w = world(dress(JSON.parse(text), style, 0)),
+            paint = painter(w),
+            way = traveller(w),
+            W = 420,
+            H = 300,
+            box = { x: 0, y: 0, w: W, h: H };
+          const draw = (p, T) => {
+            const g = new OffscreenCanvas(W, H).getContext('2d', { willReadFrequently: true });
+            paint(g, { id: p.id, look: p.look, T, e: way.height(p), left: -W / 2, top: H / 2, k: 1, W, H });
+            return g.getImageData(0, 0, W, H).data;
+          };
+          const zoomed = (T, f, x, y) => ({ ...T, x: x + (T.x - x) * f, y: y + (T.y - y) * f, s: T.s * f }),
+            begin = { x: 0, y: -150, s: 3, a: 0, m: 1 };
+          let worst = 0,
+            places = 0,
+            blank = 0,
+            ms = 0;
+          for (let dive = 1; dive <= 3; dive++) {
+            let [p, T] = way.enclosing(way.first(), begin, box);
+            const d = way.diver(p, T, dive);
+            for (let i = 0; i < 200; i++) {
+              T = zoomed(T, 1.25, ...d.goal(p, T));
+              [p, T] = way.enclosing(p, T, box);
+              if (i % 14) continue;
+              const t = performance.now(),
+                a = draw(p, T);
+              ms = Math.max(ms, performance.now() - t);
+              let q = p,
+                U = T;
+              while (U.s / T.s < 1e6) [q, U] = way.outward(q, U);
+              const b = draw(q, U);
+              let n = 0,
+                same = 0;
+              for (let j = 0; j < a.length; j += 4) {
+                if (Math.abs(a[j] - b[j]) + Math.abs(a[j + 1] - b[j + 1]) + Math.abs(a[j + 2] - b[j + 2]) > 30) n++;
+                if (a[j] === a[0] && a[j + 1] === a[1] && a[j + 2] === a[2]) same++;
+              }
+              worst = Math.max(worst, n / (a.length / 4));
+              if (same > (a.length / 4) * 0.995) blank++;
+              places++;
+            }
+          }
+          // a long way in, and back out by the same steps
+          let [p, T] = way.enclosing(way.first(), begin, box);
+          const from = { ...T },
+            id = p.id,
+            d = way.diver(p, T, 9),
+            steps = [];
+          for (let i = 0; i < 2000; i++) {
+            const at = d.goal(p, T);
+            steps.push(at);
+            [p, T] = way.enclosing(p, zoomed(T, 1.25, ...at), box);
+          }
+          for (const at of steps.reverse()) [p, T] = way.enclosing(p, zoomed(T, 1 / 1.25, ...at), box);
+          return {
+            worst,
+            places,
+            blank,
+            ms,
+            miss: Math.hypot(T.x - from.x, T.y - from.y) + 50 * Math.abs(T.s - from.s),
+            same: p.id === id,
+          };
+        },
+        [await data(a.id), style],
+      );
+      say(
+        r.worst < 0.004 && r.same && r.miss < 0.5 && r.blank <= (a.bare ? 3 : 0), // Warli is sparse: it may take a breath
+        `${a.name}, ${style}`,
+        `painted from the nearest shape or from one a million times larger, at most ${(r.worst * 100).toFixed(2)}% of pixels differ; ` +
+          `in by 10^194 and back: ${r.miss.toExponential(0)} pixels off; ${r.blank} empty of ${r.places} places; slowest ${r.ms.toFixed(0)} ms`,
+      );
+    }
+  await page.close();
+}
+
+const errors = [];
+const open = async (size, hash = '', more = {}) => {
+  const context = await browser.newContext({ viewport: size, ...more }),
+    page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(PAGE + hash);
+  await page.waitForFunction(() => window.art?.done, {}, { timeout: 40000 });
+  return page;
+};
+const settle = async (page, max = 30000) => {
+  const t = Date.now();
+  do await page.waitForTimeout(60);
+  while (!(await page.evaluate(() => window.art?.done)) && Date.now() - t < max);
+  return Date.now() - t;
+};
+const size = { width: 1280, height: 760 },
+  middle = { x: 280, y: 0, width: 720, height: 640 }, // the part of the screen without buttons
+  shot = page => page.screenshot({ clip: middle }),
+  now = page => page.evaluate(() => ({ ...art.chosen, depth: art.depth, id: art.place.id, T: art.T, trace: { ...art.trace } }));
+
+if (part('page')) {
+  console.log('\nEvery button and key');
+  const page = await open(size),
+    first = await shot(page);
+  say((await now(page)).art === 'madhubani', 'opens with Madhubani');
+  await page.click('#next');
+  await settle(page);
+  say(
+    (await now(page)).art === 'gond' &&
+      (await page.textContent('#name')) === 'Gond' &&
+      (await page.title()) === 'Gond · Art of India',
+    'next: Gond, with its own label and title',
+  );
+  await page.click('#prev');
+  await settle(page);
+  say(apart(await raw(first), await raw(await shot(page))) < 0.05, 'previous: exactly the first picture again');
+  await page.click('#prev');
+  await settle(page);
+  say((await now(page)).art === 'stepwell', 'previous from the first one: the last one');
+  await page.keyboard.press(']');
+  await settle(page);
+  say((await now(page)).art === 'madhubani', 'the ] key');
+  await page.keyboard.press('[');
+  await settle(page);
+  say((await now(page)).art === 'stepwell', 'the [ key');
+
+  // the gallery
+  await page.click('#open');
+  say((await page.locator('#rooms button').count()) === ARTS.length, `the gallery shows all ${ARTS.length}`);
+  const fine = await page.evaluate(() =>
+    [...document.querySelectorAll('.wall img')].every(
+      i => i.naturalWidth === 260 && Math.abs(i.clientWidth - i.clientHeight) < 1.5,
+    ),
+  );
+  say(fine, 'every small picture is there and not stretched');
+  say(await page.evaluate(() => document.activeElement.dataset.art === 'stepwell'), 'it opens at the one on the screen');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: OUT + 'atlas-gallery.png' });
+  await page.keyboard.press('Escape');
+  say(!(await page.evaluate(() => document.getElementById('gallery').open)), 'Escape closes it');
+  await page.keyboard.press('g');
+  await page.click('#close');
+  say(!(await page.evaluate(() => document.getElementById('gallery').open)), 'the G key opens it, the cross closes it');
+
+  // styles and colours change the look and never the place
+  await page.click('#open');
+  await page.click('[data-art=gond]');
+  await settle(page);
+  for (let i = 0; i < 9; i++) await page.evaluate(() => art.zoom(1.7, 40, 30));
+  await settle(page);
+  const a = await now(page),
+    looks = [await shot(page)];
+  for (const [how, style] of [
+    ['[data-style=carved]', 'carved'],
+    ['[data-style=drawn]', 'drawn'],
+    ['[data-style=painted]', 'painted'],
+  ]) {
+    await page.click(how);
+    await settle(page);
+    const b = await now(page),
+      img = await shot(page),
+      still = Math.hypot(b.T.x - a.T.x, b.T.y - a.T.y) < 1e-6 && b.depth === a.depth && b.id === a.id,
+      change = apart(await raw(looks[0]), await raw(img));
+    looks.push(img);
+    say(
+      b.style === style && still && (style === 'painted' ? change < 0.05 : change > 4),
+      `${style}: another look, the same place`,
+      `average difference ${change.toFixed(1)}`,
+    );
+    say((await page.getAttribute(how, 'aria-checked')) === 'true', `the ${style} button is marked`);
+  }
+  await page.focus('[data-style=painted]');
+  await page.keyboard.press('ArrowRight');
+  await settle(page);
+  say((await now(page)).style === 'carved', 'arrow keys choose a style');
+  await page.keyboard.press('3');
+  await settle(page);
+  say((await now(page)).style === 'drawn', 'the 3 key');
+  await page.keyboard.press('1');
+  await settle(page);
+  const n = 4;
+  for (let i = 1; i <= n; i++) {
+    await (i % 2 ? page.click('#colours') : page.keyboard.press('c'));
+    await settle(page);
+    const b = await now(page),
+      change = apart(await raw(looks[0]), await raw(await shot(page)));
+    say(
+      b.start === i % n && Math.hypot(b.T.x - a.T.x, b.T.y - a.T.y) < 1e-6 && (i % n ? change > 4 : change < 0.05),
+      i % n ? `colours ${i + 1}: other colours, the same place` : 'after all colours, the first again',
+      `average difference ${change.toFixed(1)}`,
+    );
+  }
+  // a style that was chosen stays when the art form changes
+  await page.click('[data-style=drawn]');
+  await page.click('#next');
+  await settle(page);
+  say((await now(page)).style === 'drawn' && (await now(page)).art === 'warli', 'a chosen style stays for the next art form');
+
+  // zoom, drag, keys
+  await page.click('[data-style=painted]');
+  await page.keyboard.press('h');
+  await settle(page);
+  let d = (await now(page)).depth;
+  await page.click('#in');
+  await settle(page);
+  say(Math.abs((await now(page)).depth - d - 1) < 0.01, 'the + button doubles the size');
+  await page.click('#out');
+  await page.click('#out');
+  await settle(page);
+  say(Math.abs((await now(page)).depth - d + 1) < 0.01, 'the - button halves it');
+  await page.keyboard.press('+');
+  await settle(page);
+  say(Math.abs((await now(page)).depth - d) < 0.01, 'the + key');
+  let t = (await now(page)).trace;
+  await page.keyboard.press('ArrowRight');
+  await settle(page);
+  say((await now(page)).trace.x < t.x - 40, 'the arrow keys move');
+  t = (await now(page)).trace;
+  await page.mouse.move(600, 300);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(600 + i * 12, 300 + i * 6), await page.waitForTimeout(16);
+  await page.waitForTimeout(150);
+  await page.mouse.up();
+  await settle(page);
+  const u = (await now(page)).trace;
+  say(Math.hypot(u.x - t.x - 120, u.y - t.y + 60) < 1, 'dragging moves the picture exactly with the pointer');
+  d = (await now(page)).depth;
+  await page.mouse.dblclick(640, 330);
+  await settle(page);
+  say((await now(page)).depth - d > 1.5, 'double click zooms in');
+  await page.click('#home');
+  await settle(page);
+  say((await now(page)).depth === 0, 'Home goes back to the start');
+
+  // the dive hides everything but the picture, until the mouse moves
+  await page.keyboard.press(' ');
+  await page.waitForTimeout(4200);
+  const hidden = await page.evaluate(() => getComputedStyle(document.querySelector('.dock')).opacity);
+  await page.mouse.move(640, 300);
+  await page.waitForTimeout(900);
+  const back = await page.evaluate(() => getComputedStyle(document.querySelector('.dock')).opacity);
+  say(+hidden < 0.05 && +back === 1, 'diving hides the buttons, moving the mouse brings them back');
+  await page.click('#dive');
+  await settle(page);
+  d = (await now(page)).depth;
+  await page.waitForTimeout(500);
+  say(d > 1 && (await now(page)).depth === d, 'Pause stops it', `at ${(2 ** d).toFixed(0)} times`);
+  // a switch in the middle of a dive
+  await page.click('#dive');
+  await page.waitForTimeout(1200);
+  await page.click('[data-style=carved]');
+  await page.waitForTimeout(1200);
+  const on = (await page.textContent('#dive')) === 'Pause';
+  await page.click('#next');
+  await settle(page);
+  say(
+    on && (await page.textContent('#dive')) === 'Dive' && (await now(page)).depth === 0,
+    'changing the style keeps a dive going, another art form ends it',
+  );
+  // quick switching
+  for (let i = 0; i < 12; i++) await page.click('#next'), await page.waitForTimeout(40);
+  await settle(page);
+  const q = await now(page),
+    one = await shot(page),
+    alone = await open(size, `#${q.art}/${q.style}/${q.start}`);
+  say(
+    apart(await raw(one), await raw(await shot(alone))) < 0.05,
+    'twelve quick switches end in the right picture, and its address opens the same one',
+    q.art,
+  );
+  await alone.context().close();
+  await page.setViewportSize({ width: 900, height: 620 });
+  await settle(page);
+  await page.screenshot({ path: OUT + 'atlas-medium.png' });
+  const clash = await page.evaluate(() => {
+    const r = ['.label', '.dock', '.styles'].map(s => document.querySelector(s).getBoundingClientRect());
+    return (
+      r.some((a, i) => r.some((b, j) => i < j && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom)) ||
+      r.some(a => a.left < 0 || a.right > innerWidth)
+    );
+  });
+  say(!clash, 'a smaller window: nothing overlaps');
+  await page.context().close();
+
+  // a host that forbids eval and anything from outside
+  const rules = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:; style-src 'unsafe-inline'; img-src data: blob:">`,
+    html = readFileSync(new URL('dist/index.html', import.meta.url), 'utf8').replace('<meta charset="utf-8">', '$&' + rules),
+    context = await browser.newContext({ viewport: size }),
+    strict = await context.newPage(),
+    errs = [];
+  strict.on('pageerror', e => errs.push(e.message));
+  strict.on('console', m => m.type() === 'error' && errs.push(m.text()));
+  await strict.route('https://strict.test/', r => r.fulfill({ contentType: 'text/html', body: html }));
+  await strict.goto('https://strict.test/');
+  await strict.waitForFunction(() => window.art?.done, {}, { timeout: 30000 }).catch(() => errs.push('never finished'));
+  await strict.click('#next');
+  await settle(strict);
+  say(
+    !errs.length && (await spread(await shot(strict))) > 20,
+    'works where eval and outside files are forbidden',
+    errs.slice(0, 2).join(' | '),
+  );
+  await context.close();
+}
+
+if (part('tour')) {
+  console.log('\nA visit to every art form: switch, zoom, wheel, dive, out');
+  const page = await open(size);
+  for (const a of arts) {
+    await page.evaluate(id => (location.hash = id), a.id === 'madhubani' ? 'madhubani/painted/0' : a.id);
+    const ready = await settle(page),
+      right = (await now(page)).art === a.id,
+      start = await shot(page);
+    await page.screenshot({ path: OUT + `atlas-${a.id}.png` });
+    // zooming changes scale and nothing else: shrink the next picture back and lay it over this one
+    let worst = 0,
+      off = 0;
+    for (let i = 0; i < 4; i++) {
+      const one = await shot(page),
+        f = 1.6;
+      await page.evaluate(f => art.zoom(f, 0, 60), f);
+      const spot = await page.evaluate(() => art.spot);
+      await settle(page);
+      const two = await shot(page),
+        cx = size.width / 2 + spot[0] - middle.x,
+        cy = size.height / 2 - spot[1],
+        w = Math.round(middle.width / f),
+        h = Math.round(middle.height / f),
+        x = Math.round(cx - cx / f),
+        y = Math.round(cy - cy / f),
+        small = await sharp(two).resize(w, h, { fit: 'fill' }).png().toBuffer();
+      if (Math.hypot(spot[0], spot[1] - 60) > 0.42 * size.height) continue; // the page brings a far-off spot nearer on purpose
+      if (x < 0 || y < 0 || x + w > middle.width || y + h > middle.height) continue;
+      const at = async (dx, dy) =>
+        apart(
+          await raw(one, s => s.extract({ left: x + 6 + dx, top: y + 6 + dy, width: w - 12, height: h - 12 }).blur(3)),
+          await raw(small, s => s.extract({ left: 6, top: 6, width: w - 12, height: h - 12 }).blur(3)),
+        );
+      const here = await at(0, 0),
+        beside = await Promise.all([at(3, 0), at(-3, 0), at(0, 3), at(0, -3)]);
+      worst = Math.max(worst, here);
+      if (beside.some(d => d < here)) off++;
+    }
+    // the wheel, at random spots
+    let seed = 7,
+      dull = 0;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.move(320 + rnd() * 640, 60 + rnd() * 520);
+      for (let j = 0; j < 6; j++) await page.mouse.wheel(0, -160), await page.waitForTimeout(25);
+      await settle(page);
+      if ((await spread(await shot(page))) < 6) dull++;
+    }
+    const deep = (await now(page)).depth;
+    // the dive
+    await page.click('#home');
+    await settle(page);
+    await page.click('#dive');
+    const r = await page.evaluate(
+      seconds =>
+        new Promise(done => {
+          const t0 = performance.now(),
+            gaps = [];
+          let last = t0,
+            bare = 0,
+            n = 0,
+            q = 0;
+          const tick = now => {
+            gaps.push(now - last);
+            last = now;
+            n++;
+            const s = art.sharpness;
+            if (!s) bare++;
+            q += s;
+            if (now - t0 < seconds * 1000) requestAnimationFrame(tick);
+            else done({ n, bare, q: q / n, mid: gaps.sort((a, b) => a - b)[gaps.length >> 1], depth: art.depth });
+          };
+          requestAnimationFrame(tick);
+        }),
+      +(process.env.DIVE_SECONDS || 12),
+    );
+    await page.mouse.move(640, 300);
+    await page.click('#dive');
+    await settle(page);
+    const end = await shot(page);
+    await sharp(end).toFile(OUT + `atlas-${a.id}-dive.png`);
+    // out, past the start
+    await page.click('#home');
+    await settle(page);
+    const again = apart(await raw(start), await raw(await shot(page)));
+    let lost = 0;
+    for (let i = 0; i < 6; i++) {
+      for (let j = 0; j < 6; j++) await page.mouse.wheel(0, 160), await page.waitForTimeout(25);
+      await settle(page);
+      if ((await spread(await shot(page))) < 6) lost++;
+    }
+    say(
+      right && worst < 8 && !off && !dull && !lost && !r.bare && again < 0.05 && (await spread(end)) > 6,
+      a.name,
+      `shown after ${ready} ms; scale only: ${worst.toFixed(1)}${off ? ', MOVED ' + off : ''}; wheel to 10^${Math.round(deep * 0.301)}, ${dull} empty; ` +
+        `dive ${r.n} frames, ${r.bare} bare, ${r.mid.toFixed(0)} ms each, ${(r.q * 100).toFixed(0)}% sharp; out: ${lost} empty; home again: ${again.toFixed(2)}`,
+    );
+  }
+  await page.context().close();
+}
+
+if (part('phone')) {
+  console.log('\nA phone');
+  const page = await open({ width: 390, height: 780 }, '#gopuram', { deviceScaleFactor: 3, hasTouch: true, isMobile: true }),
+    cdp = await page.context().newCDPSession(page),
+    touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  await page.screenshot({ path: OUT + 'atlas-phone.png' });
+  await touch('touchStart', [
+    [170, 330],
+    [220, 330],
+  ]);
+  for (let i = 1; i <= 15; i++)
+    await touch('touchMove', [
+      [170 - i * 7, 330],
+      [220 + i * 7, 330],
+    ]),
+      await page.waitForTimeout(20);
+  await touch('touchEnd', []);
+  await settle(page);
+  const d = (await now(page)).depth;
+  say(
+    Math.abs(d - Math.log2(260 / 50)) < 0.15,
+    'pinching zooms as much as the fingers move apart',
+    `${(2 ** d).toFixed(2)} times for 5.20`,
+  );
+  for (const width of [390, 360, 320]) {
+    await page.setViewportSize({ width, height: 740 });
+    await settle(page);
+    const fits = await page.evaluate(() => {
+      const r = ['.label', '.dock', '.styles'].map(s => document.querySelector(s).getBoundingClientRect());
+      return (
+        r.every(b => b.left >= 0 && b.right <= innerWidth && b.bottom <= innerHeight) &&
+        r[1].top >= r[2].bottom &&
+        document.documentElement.scrollWidth <= innerWidth
+      );
+    });
+    say(fits, `everything fits at ${width} pixels wide`);
+  }
+  await page.tap('#open');
+  const straight = await page.evaluate(() =>
+    [...document.querySelectorAll('.wall')].every(wall => {
+      const tops = [...wall.querySelectorAll('img')].map(i => i.getBoundingClientRect()),
+        rows = tops.filter((r, i) => !i || r.left < tops[i - 1].left).length;
+      return new Set(tops.map(r => Math.round(r.top))).size === rows;
+    }),
+  );
+  say(straight, 'the pictures in the gallery stand in straight rows');
+  await page.tap('[data-art=kolam]');
+  await settle(page);
+  say((await now(page)).art === 'kolam', 'the gallery works by touch');
+  await page.tap('[data-style=drawn]');
+  await settle(page);
+  say((await now(page)).style === 'drawn', 'so do the styles');
+  await page.screenshot({ path: OUT + 'atlas-phone-2.png' });
+  await page.context().close();
+}
+say(!errors.length, 'no script errors', errors.slice(0, 3).join(' | '));
+await browser.close();
+console.log(bad ? `\n${bad} FAILED` : '\nAll fine.');
+process.exitCode = bad ? 1 : 0;

@@ -11,6 +11,8 @@ npm test             # real browser, about 12 minutes. DIVE_SECONDS=30 to shorte
 npm run compare -- old.html     # did a clean-up change any pixel?
 npm run stills       # redo the pictures in docs/images
 npm run format       # after editing code
+npm run atlas:build     # the page with all art forms: atlas/ -> atlas/dist/index.html
+npm run atlas:test      # about 20 minutes. ONLY=gond,wall for some art forms
 npm run endless:build   # the endless peacocks: endless/ -> endless/dist/
 npm run endless:test    # about 5 minutes
 ```

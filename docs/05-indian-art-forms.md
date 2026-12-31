@@ -6,27 +6,27 @@ Which traditions could become an endless world, and how. This is a designer's sh
 
 | Art form | Where | What makes it itself | Best treatment | Status |
 |---|---|---|---|---|
-| **Madhubani** | Mithila, Bihar | Double outlines with fine ticks, big eyes, every gap filled | Deeper | **Built** |
-| **Gond** | Madhya Pradesh | Animals and trees filled with fine dots and dashes; antlers turn into trees | Deeper, replacement | [Drawn](../mockups/ten/README.md), not endless yet |
-| **Warli** | Maharashtra | White figures made of triangles on red earth; spiral dances | Inward spiral, endless scroll | [Drawn](../mockups/ten/README.md), not endless yet |
-| **Pattachitra** | Odisha | Crisp scenes from mythology inside ornate borders | Deeper, as frames within frames | [Drawn](../mockups/ten/README.md), not endless yet |
-| **Kalamkari** | Andhra Pradesh, Telangana | Pen-drawn vines and trees of life | Replacement (branching) | [Drawn](../mockups/ten/README.md), not endless yet |
-| **Pichwai** | Nathdwara, Rajasthan | Lotuses and cows in dense, calm repeats | Tiling, outward | [Drawn](../mockups/ten/README.md), not endless yet |
-| **Rajasthani painted arches** | Jaipur (the modern Patrika Gate is the showpiece) | Arch behind arch behind arch, every surface painted | Deeper, as a walk through endless arches | [Drawn](../mockups/ten/README.md), not endless yet |
-| **Kolam** | Tamil Nadu | One line looping round a grid of dots | Replacement, outward | [Drawn](../mockups/ten/README.md), not endless yet; richest mathematics |
-| **Ajrakh** | Kutch, Gujarat | Indigo and red block-print geometry | Tiling | [Drawn](../mockups/ten/README.md), not endless yet; quickest to build |
-| **Lippan** | Kutch, Gujarat | Raised mud lines set with small mirrors | Inward rings | [Drawn](../mockups/ten/README.md), not endless yet; mirrors could glint as you move |
-| **Jali** | Ahmedabad (Sidi Saiyyed mosque) and elsewhere | Trees and geometry cut through stone, with light behind | Replacement, tiling | [Drawn](../mockups/carved/README.md), not endless yet |
-| **Temple towers** | Khajuraho and elsewhere | Spires clustered with smaller spires | Decorate, deeper | [Drawn](../mockups/ten/README.md), not endless yet; closest to a true fractal |
-| **Stepwells** | Chand Baori, Abhaneri, Rajasthan | Flights of steps repeating down to water | Inward | [Drawn](../mockups/carved/README.md), not endless yet |
-| **Hoysala temple walls** | Halebidu and Belur, Karnataka | Eight friezes in a fixed order, figures between turned pillars above | Deeper | [Drawn](../mockups/carved/README.md), not endless yet |
-| **Marble ceilings** | Dilwara, Mount Abu, Rajasthan | Ring inside ring of white marble around a hanging lotus | Inward rings | [Drawn](../mockups/carved/README.md), not endless yet |
-| **Chariot wheels** | Konark, Odisha | Eight broad and eight thin spokes, medallions, a beaded rim | Deeper | [Drawn](../mockups/carved/README.md), not endless yet |
-| **Temple doorways** | Central and western India | Several patterned frames, one inside the other | Deeper, as a walk through endless doors | [Drawn](../mockups/carved/README.md), not endless yet |
-| **Gopurams** | Tamil Nadu | Painted gate towers, storey upon storey of small shrines | Deeper | [Drawn](../mockups/carved/README.md), not endless yet |
-| **Palace fronts** | Jaipur (Hawa Mahal) | A honeycomb of small domed windows | Deeper | [Drawn](../mockups/carved/README.md), not endless yet |
+| **Madhubani** | Mithila, Bihar | Double outlines with fine ticks, big eyes, every gap filled | Deeper | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/filled/README.md)). An older version is on `main` |
+| **Gond** | Madhya Pradesh | Animals and trees filled with fine dots and dashes; antlers turn into trees | Deeper, replacement | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)) |
+| **Warli** | Maharashtra | White figures made of triangles on red earth; spiral dances | Inward spiral, endless scroll | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)) |
+| **Pattachitra** | Odisha | Crisp scenes from mythology inside ornate borders | Deeper, as frames within frames | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)) |
+| **Kalamkari** | Andhra Pradesh, Telangana | Pen-drawn vines and trees of life | Replacement (branching) | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)) |
+| **Pichwai** | Nathdwara, Rajasthan | Lotuses and cows in dense, calm repeats | Tiling, outward | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)) |
+| **Rajasthani painted arches** | Jaipur (the modern Patrika Gate is the showpiece) | Arch behind arch behind arch, every surface painted | Deeper, as a walk through endless arches | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)) |
+| **Kolam** | Tamil Nadu | One line looping round a grid of dots | Replacement, outward | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)); richest mathematics |
+| **Ajrakh** | Kutch, Gujarat | Indigo and red block-print geometry | Tiling | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)); quickest to build |
+| **Lippan** | Kutch, Gujarat | Raised mud lines set with small mirrors | Inward rings | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)); mirrors could glint as you move |
+| **Jali** | Ahmedabad (Sidi Saiyyed mosque) and elsewhere | Trees and geometry cut through stone, with light behind | Replacement, tiling | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/carved/README.md)) |
+| **Temple towers** | Khajuraho and elsewhere | Spires clustered with smaller spires | Decorate, deeper | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/ten/README.md)); closest to a true fractal |
+| **Stepwells** | Chand Baori, Abhaneri, Rajasthan | Flights of steps repeating down to water | Inward | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/carved/README.md)) |
+| **Hoysala temple walls** | Halebidu and Belur, Karnataka | Eight friezes in a fixed order, figures between turned pillars above | Deeper | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/carved/README.md)) |
+| **Marble ceilings** | Dilwara, Mount Abu, Rajasthan | Ring inside ring of white marble around a hanging lotus | Inward rings | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/carved/README.md)) |
+| **Chariot wheels** | Konark, Odisha | Eight broad and eight thin spokes, medallions, a beaded rim | Deeper | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/carved/README.md)) |
+| **Temple doorways** | Central and western India | Several patterned frames, one inside the other | Deeper, as a walk through endless doors | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/carved/README.md)) |
+| **Gopurams** | Tamil Nadu | Painted gate towers, storey upon storey of small shrines | Deeper | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/carved/README.md)) |
+| **Palace fronts** | Jaipur (Hawa Mahal) | A honeycomb of small domed windows | Deeper | **Endless** in [atlas](../atlas/README.md) ([drawing](../mockups/carved/README.md)) |
 
-Also wanted, not yet studied: the carved marble ceilings of Ranakpur, Hoysala stone carving, Phad scrolls, Kalighat painting, Pithora, Sohrai, Aipan, Paithani weaving, Kashmiri papier-mâché.
+Also wanted, not yet studied: Phad scrolls, Kalighat painting, Pithora, Sohrai, Aipan, Paithani weaving, Kashmiri papier-mâché.
 
 ## Madhubani: the rules we draw by
 
