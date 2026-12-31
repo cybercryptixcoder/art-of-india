@@ -16,9 +16,15 @@ Which traditions could become an endless world, and how. This is a designer's sh
 | **Kolam** | Tamil Nadu | One line looping round a grid of dots | Replacement, outward | [Drawn](../mockups/ten/README.md), not endless yet; richest mathematics |
 | **Ajrakh** | Kutch, Gujarat | Indigo and red block-print geometry | Tiling | [Drawn](../mockups/ten/README.md), not endless yet; quickest to build |
 | **Lippan** | Kutch, Gujarat | Raised mud lines set with small mirrors | Inward rings | [Drawn](../mockups/ten/README.md), not endless yet; mirrors could glint as you move |
-| **Jali** | Ahmedabad (Sidi Saiyyed mosque) and elsewhere | Trees and geometry cut through stone, with light behind | Replacement, tiling | Idea |
+| **Jali** | Ahmedabad (Sidi Saiyyed mosque) and elsewhere | Trees and geometry cut through stone, with light behind | Replacement, tiling | [Drawn](../mockups/carved/README.md), not endless yet |
 | **Temple towers** | Khajuraho and elsewhere | Spires clustered with smaller spires | Decorate, deeper | [Drawn](../mockups/ten/README.md), not endless yet; closest to a true fractal |
-| **Stepwells** | Chand Baori, Abhaneri, Rajasthan | Flights of steps repeating down to water | Inward | Idea |
+| **Stepwells** | Chand Baori, Abhaneri, Rajasthan | Flights of steps repeating down to water | Inward | [Drawn](../mockups/carved/README.md), not endless yet |
+| **Hoysala temple walls** | Halebidu and Belur, Karnataka | Eight friezes in a fixed order, figures between turned pillars above | Deeper | [Drawn](../mockups/carved/README.md), not endless yet |
+| **Marble ceilings** | Dilwara, Mount Abu, Rajasthan | Ring inside ring of white marble around a hanging lotus | Inward rings | [Drawn](../mockups/carved/README.md), not endless yet |
+| **Chariot wheels** | Konark, Odisha | Eight broad and eight thin spokes, medallions, a beaded rim | Deeper | [Drawn](../mockups/carved/README.md), not endless yet |
+| **Temple doorways** | Central and western India | Several patterned frames, one inside the other | Deeper, as a walk through endless doors | [Drawn](../mockups/carved/README.md), not endless yet |
+| **Gopurams** | Tamil Nadu | Painted gate towers, storey upon storey of small shrines | Deeper | [Drawn](../mockups/carved/README.md), not endless yet |
+| **Palace fronts** | Jaipur (Hawa Mahal) | A honeycomb of small domed windows | Deeper | [Drawn](../mockups/carved/README.md), not endless yet |
 
 Also wanted, not yet studied: the carved marble ceilings of Ranakpur, Hoysala stone carving, Phad scrolls, Kalighat painting, Pithora, Sohrai, Aipan, Paithani weaving, Kashmiri papier-mâché.
 

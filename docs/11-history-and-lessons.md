@@ -82,6 +82,16 @@ The owner asked for other art forms, about ten, and for complexity. All ten were
 
 **Lessons: when something looks thin, add structure, not filling. And look at the picture even when the test passes.**
 
+## Carved in stone (30 December)
+
+The owner asked for something more complicated, from temples, palaces and their carved walls: [mockups/carved](../mockups/carved/README.md).
+
+- Looking up how a real wall, ceiling or door is built up came first, and made the drawings. The friezes at Halebidu have a fixed order, a doorway is a set of frames, a gopuram is rows of small shrines. Each of these is a pattern already, so nothing had to be invented to fill space.
+- Many of these buildings are put together from smaller copies of themselves. The one rule fits them better than it fits the painted art forms.
+- Depth needs only flat shapes: a shadow, a lit edge and a dark edge, all in proportion to the shape. No gradients, so it should survive an endless zoom.
+
+**Lesson: let the real building give the structure.**
+
 ## Endless in both directions (30 December)
 
 Both the second and the third mockup became endless pages, with one engine: [`endless`](../endless/README.md). Three things learned:
