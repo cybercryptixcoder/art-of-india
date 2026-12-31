@@ -21,6 +21,8 @@
 
 **Rules he set:** one rule without exceptions; everything decided in the drawing of level 1; whole shapes only, patterns only, one layer; a real zoom. **Dropped by him on 30 December:** that a drawing must be one unbroken line.
 
+**Where it is.** As a private claude.ai artifact called **Art of India** (id `12d2986b-933d-4fde-afa4-728c7020b3c3`). Only the owner can open it. To update it, publish `atlas/dist/index.html` as its `index.html`. Checked there on 31 December in Chrome on the owner's Mac: opening, the gallery, a dive, and changing the style in the middle of it.
+
 **Next, not decided yet. Ask him:**
 - Try it in Safari and on a real phone. Neither has been tested.
 - Links that remember the exact place, and saving a picture as a wallpaper.

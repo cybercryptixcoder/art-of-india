@@ -86,6 +86,8 @@ The idea is that of [`endless`](../endless/README.md), and is explained there: y
 
 That was a slow computer: two processor cores and no graphics chip.
 
+Also opened by hand as a claude.ai page in Chrome on a Mac: the picture was there after about a second, and the gallery, a dive and changing the style during it worked.
+
 **Not tested:** Safari, Firefox, a real phone (only an imitated one), a very large screen.
 
 **Known limits:**
