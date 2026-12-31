@@ -70,6 +70,18 @@ Asked for a fuller level 1, the first try again let a program put leaves, feathe
 
 **Lesson: more detail must come from patterns, not from filling gaps.** Bands, rings and grids made the drawing just as rich, and it can be read. The [three rules for level 1](../mockups/filled/README.md) come from this, and a test checks them. That test also found shapes lying over each other in the older drawing, which nobody had noticed.
 
+## Ten art forms, one rule (30 December)
+
+The owner asked for other art forms, about ten, and for complexity. All ten were drawn under the rules of level 1: [mockups/ten](../mockups/ten/README.md).
+
+- The first versions kept every rule and looked thin. More shapes in the gaps would have broken the rules. What worked was **more bands** (borders in borders, rings in rings) and **making every kind worth opening**, so that beads and leaves carry patterns too.
+- Rows along a curved outline had gaps. The steps were even on the outline, not on the row itself, which is shorter where it curves inwards. Shapes then ran into each other and every second one was dropped. `contour()` now measures along the row.
+- A test that names the two shapes that touch, and by how much, made ten dense drawings possible in one evening.
+
+- The test passed 28 crossed arms in Warli, because it only measured how deep the corners of one shape lie in another. Thin lines cross without any corner lying deep. It was seen by eye, and the test now looks for crossing outlines too. Under this stricter test the shapes in the two peacocks of `mockups/filled` touch by up to 0.06 units in a feather 100 long, which is hidden under the line, so they were left alone.
+
+**Lessons: when something looks thin, add structure, not filling. And look at the picture even when the test passes.**
+
 ## Endless in both directions (30 December)
 
 Both the second and the third mockup became endless pages, with one engine: [`endless`](../endless/README.md). Three things learned:

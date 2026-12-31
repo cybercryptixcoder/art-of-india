@@ -7,17 +7,17 @@ Which traditions could become an endless world, and how. This is a designer's sh
 | Art form | Where | What makes it itself | Best treatment | Status |
 |---|---|---|---|---|
 | **Madhubani** | Mithila, Bihar | Double outlines with fine ticks, big eyes, every gap filled | Deeper | **Built** |
-| **Gond** | Madhya Pradesh | Animals and trees filled with fine dots and dashes; antlers turn into trees | Deeper, replacement | Suggested next |
-| **Warli** | Maharashtra | White figures made of triangles on red earth; spiral dances | Inward spiral, endless scroll | Suggested next |
-| **Pattachitra** | Odisha | Crisp scenes from mythology inside ornate borders | Deeper, as frames within frames | Idea |
-| **Kalamkari** | Andhra Pradesh, Telangana | Pen-drawn vines and trees of life | Replacement (branching) | Idea |
-| **Pichwai** | Nathdwara, Rajasthan | Lotuses and cows in dense, calm repeats | Tiling, outward | Idea |
-| **Rajasthani painted arches** | Jaipur (the modern Patrika Gate is the showpiece) | Arch behind arch behind arch, every surface painted | Deeper, as a walk through endless arches | Idea |
-| **Kolam** | Tamil Nadu | One line looping round a grid of dots | Replacement, outward | Idea; richest mathematics |
-| **Ajrakh** | Kutch, Gujarat | Indigo and red block-print geometry | Tiling | Idea; quickest to build |
-| **Lippan** | Kutch, Gujarat | Raised mud lines set with small mirrors | Inward rings | Idea; mirrors could glint as you move |
+| **Gond** | Madhya Pradesh | Animals and trees filled with fine dots and dashes; antlers turn into trees | Deeper, replacement | [Drawn](../mockups/ten/README.md), not endless yet |
+| **Warli** | Maharashtra | White figures made of triangles on red earth; spiral dances | Inward spiral, endless scroll | [Drawn](../mockups/ten/README.md), not endless yet |
+| **Pattachitra** | Odisha | Crisp scenes from mythology inside ornate borders | Deeper, as frames within frames | [Drawn](../mockups/ten/README.md), not endless yet |
+| **Kalamkari** | Andhra Pradesh, Telangana | Pen-drawn vines and trees of life | Replacement (branching) | [Drawn](../mockups/ten/README.md), not endless yet |
+| **Pichwai** | Nathdwara, Rajasthan | Lotuses and cows in dense, calm repeats | Tiling, outward | [Drawn](../mockups/ten/README.md), not endless yet |
+| **Rajasthani painted arches** | Jaipur (the modern Patrika Gate is the showpiece) | Arch behind arch behind arch, every surface painted | Deeper, as a walk through endless arches | [Drawn](../mockups/ten/README.md), not endless yet |
+| **Kolam** | Tamil Nadu | One line looping round a grid of dots | Replacement, outward | [Drawn](../mockups/ten/README.md), not endless yet; richest mathematics |
+| **Ajrakh** | Kutch, Gujarat | Indigo and red block-print geometry | Tiling | [Drawn](../mockups/ten/README.md), not endless yet; quickest to build |
+| **Lippan** | Kutch, Gujarat | Raised mud lines set with small mirrors | Inward rings | [Drawn](../mockups/ten/README.md), not endless yet; mirrors could glint as you move |
 | **Jali** | Ahmedabad (Sidi Saiyyed mosque) and elsewhere | Trees and geometry cut through stone, with light behind | Replacement, tiling | Idea |
-| **Temple towers** | Khajuraho and elsewhere | Spires clustered with smaller spires | Decorate, deeper | Idea; closest to a true fractal |
+| **Temple towers** | Khajuraho and elsewhere | Spires clustered with smaller spires | Decorate, deeper | [Drawn](../mockups/ten/README.md), not endless yet; closest to a true fractal |
 | **Stepwells** | Chand Baori, Abhaneri, Rajasthan | Flights of steps repeating down to water | Inward | Idea |
 
 Also wanted, not yet studied: the carved marble ceilings of Ranakpur, Hoysala stone carving, Phad scrolls, Kalighat painting, Pithora, Sohrai, Aipan, Paithani weaving, Kashmiri papier-mâché.
