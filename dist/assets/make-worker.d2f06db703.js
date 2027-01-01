@@ -92,7 +92,8 @@ function dress(data, style = 'painted', start = 0) {
   for (const k of kinds)
     for (const h of k.holds) if (h[0] === data.first) seen[data.looks[h[6]][0]] = (seen[data.looks[h[6]][0]] || 0) + 1;
   const ground = data.ground ?? (seen[0] ? 0 : +Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0]);
-  const shapes = {};
+  const shapes = {},
+    own = new Set(data.also);
   for (const k of kinds) {
     const pairs = f => Array.from({ length: f.length / 2 }, (_, i) => [f[2 * i], f[2 * i + 1]]);
     shapes[k.id] = {
@@ -108,8 +109,15 @@ function dress(data, style = 'painted', start = 0) {
     all,
     relief: style === 'carved' ? 0.165 : 0,
     // where there is nothing but lines, every shape needs one that can be seen (in Warli they have none)
-    pen: (id, thick) => (style === 'drawn' ? Math.max(shapes[id].pen, (id === whole ? 0.014 : 0.066) * thick) : shapes[id].pen),
+    pen: (id, thick) =>
+      style === 'drawn' && !own.has(id) ? Math.max(shapes[id].pen, (id === whole ? 0.014 : 0.066) * thick) : shapes[id].pen,
     whole: { id: whole, looks: Array.from({ length: sets }, (_, i) => number((i + start) % sets, ground, 0)) },
+    // drawings made of this art form's shapes, which are not found in it: see compose.mjs
+    deep: data.deep,
+    also: (data.also || []).map(id => ({
+      id,
+      looks: Array.from({ length: sets }, (_, i) => number((i + start) % sets, ground, 0)),
+    })),
   };
 }
 
@@ -129,7 +137,7 @@ const { world } = (() => {
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 const DEEPEST = 0.34; // no edge in the stone is wider than this, in units of the drawing
 
-function world({ shapes, looks, all, relief, pen, whole }) {
+function world({ shapes, looks, all, relief, pen, whole, also = [], deep = 1 }) {
   const S = {};
   for (const id in shapes) {
     const { out, kids, lines } = shapes[id],
@@ -160,9 +168,14 @@ function world({ shapes, looks, all, relief, pen, whole }) {
       leads: true,
     };
   }
+  // drawings made of an art form's shapes can be much larger than the art form itself: deep = how many times
+  const made = new Set(also.map(a => a.id));
+  for (const id of made) for (const k of S[id].kids) if (!made.has(k.id) && k.id.startsWith('my ')) made.add(k.id);
   for (const id in S)
     for (const k of S[id].kids)
-      k.e = relief && Math.min(relief * (k.id === whole.id ? 0.11 : 1) * S[k.id].thick, DEEPEST / k.T.s);
+      k.e =
+        relief &&
+        Math.min(relief * (k.id === whole.id ? 0.11 : 1) * S[k.id].thick, (DEEPEST * (made.has(id) ? deep : 1)) / k.T.s);
 
   // Does a shape lead on for ever? A stroke holds nothing, so it does not: nobody should be steered into it.
   for (let again = true; again; ) {
@@ -188,7 +201,7 @@ function world({ shapes, looks, all, relief, pen, whole }) {
       seen[key] = { id, l, fill: hex(all[l].fill), mean: hex(all[l].fill) };
       list.push(seen[key]);
     };
-  for (const l of whole.looks) visit(whole.id, l);
+  for (const { id, looks } of [whole, ...also]) for (const l of looks) visit(id, l);
   for (let i = 0; i < list.length; i++) for (const k of S[list[i].id].kids) visit(k.id, k.look[list[i].l]);
   const shade = all.map(a => ({
       line: hex(a.line),
@@ -256,7 +269,7 @@ function world({ shapes, looks, all, relief, pen, whole }) {
     big = Math.max(...use.map(e => e.s));
   // the largest one comes first: that is where the picture lies at the start
   const ways = use.filter(e => e.s > 0.4 * big).sort((a, b) => b.s - a.s);
-  return { S, all, relief, whole, exits: ways.map(e => e.way), looks: list };
+  return { S, all, relief, whole, also, exits: ways.map(e => e.way), looks: list };
 }
 
 return { world };
@@ -1040,19 +1053,681 @@ function traveller({ S, whole, exits }) {
 
 return { traveller, pick };
 })();
-// Runs in the background, several at once. Each paints one strip of the picture and hands it over.
-let paint = null;
-onmessage = ({ data: job }) => {
-  if (job.dress) {
-    // another art form, style or colouring
-    paint = painter(world(dress(JSON.parse(job.dress), job.style, job.start)));
-    return;
+const { sheet, region, field, along, floor, row, frieze, weave } = (() => {
+// Makes new drawings out of the shapes of an art form: gateways, letters, the states on the map, patterns.
+//
+// It never cuts a shape. Shapes lie in rows, side by side, and a row follows an outline or runs straight across. Where there is
+// no room for a whole shape, there is none. Everything else follows from the one rule, since these are the shapes of the art form:
+// a feather in a letter holds the whole peacock too.
+
+
+
+/** Shapes of an art form, and what is made of them. data = what pack.mjs made. */
+function sheet(data) {
+  const d = { ...data, looks: data.looks.map(l => [...l]), kinds: data.kinds.map(k => ({ ...k })), also: [] },
+    find = Object.fromEntries(d.kinds.map((k, i) => [k.id, i])),
+    sizes = [];
+  /** The size of a kind: {out, w, h, c: middle, r}. */
+  const size = id => {
+    const i = find[id];
+    if (sizes[i]) return sizes[i];
+    const o = d.kinds[i].out,
+      out = Array.from({ length: o.length / 2 }, (_, j) => [o[2 * j], o[2 * j + 1]]),
+      xs = out.map(p => p[0]),
+      ys = out.map(p => p[1]),
+      [l, r, b, t] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)],
+      c = [(l + r) / 2, (b + t) / 2],
+      few = out.filter((_, j) => j % Math.max(1, Math.round(out.length / 28)) === 0);
+    return (sizes[i] = { out, few, w: r - l, h: t - b, c, r: Math.max(...out.map(p => Math.hypot(p[0] - c[0], p[1] - c[1]))) });
+  };
+  const it = {
+    data: d,
+    size,
+    has: id => id in find,
+    /** fill = a colour name of the art form; turn = how many colour sets further; cut = cut into the stone. */
+    look(fill, turn = 0, cut = 0) {
+      let f = d.fills.indexOf(fill);
+      if (f < 0) f = 0;
+      const i = d.looks.findIndex(l => l[0] === f && l[1] === turn && l[2] === -1 && l[3] === +!!cut);
+      return i >= 0 ? i : d.looks.push([f, turn, -1, +!!cut]) - 1;
+    },
+    /** A new kind of shape. */
+    kind(id, out, { pen = 0, lines = [], root = false } = {}) {
+      find[id] = d.kinds.length;
+      d.kinds.push({ id, out: out.flat(), pen, lines: lines.map(l => [l.w, l.closed ? 1 : 0, l.pts.flat()]), holds: [] });
+      if (root) d.also.push(id);
+      return id;
+    },
+    line(id, w, pts, closed = false) {
+      d.kinds[find[id]].lines.push([w, closed ? 1 : 0, pts.flat()]);
+    },
+    /** Lay a kind into another. x, y = where its middle comes to lie, s = scale, a = turn, m = -1 mirrored. */
+    put(host, id, x, y, s, a = 0, look = 0, m = 1) {
+      const { c } = size(id),
+        T = { x: 0, y: 0, s, a, m },
+        [u, v] = move(T, ...c);
+      d.kinds[find[host]].holds.push([find[id], x - u, y - v, s, a, m, look]);
+    },
+  };
+  return it;
+}
+
+// ---- regions ----
+/** Inside how far from the edge? A region is some loops of points (holes too). gives dist(x, y): > 0 inside. */
+function region(loops, step, pad = 3 * step) {
+  const edges = loops.flatMap(Q => Q.map((p, i) => [p, Q[(i + 1) % Q.length]])),
+    all = loops.flat(),
+    x0 = Math.min(...all.map(p => p[0])) - pad,
+    y0 = Math.min(...all.map(p => p[1])) - pad,
+    nx = Math.ceil((Math.max(...all.map(p => p[0])) + pad - x0) / step) + 1,
+    ny = Math.ceil((Math.max(...all.map(p => p[1])) + pad - y0) / step) + 1,
+    grid = new Float64Array(nx * ny);
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const x = x0 + i * step,
+        y = y0 + j * step;
+      let best = Infinity,
+        inn = false;
+      for (const [a, b] of edges) {
+        const dx = b[0] - a[0],
+          dy = b[1] - a[1],
+          t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1))),
+          d = (a[0] + dx * t - x) ** 2 + (a[1] + dy * t - y) ** 2;
+        if (d < best) best = d;
+        if (a[1] > y !== b[1] > y && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0]) inn = !inn;
+      }
+      grid[j * nx + i] = Math.sqrt(best) * (inn ? 1 : -1);
+    }
+  return field(grid, nx, ny, x0, y0, step);
+}
+function field(grid, nx, ny, x0, y0, step) {
+  const dist = (x, y) => {
+    const u = Math.max(0, Math.min(nx - 1.001, (x - x0) / step)),
+      v = Math.max(0, Math.min(ny - 1.001, (y - y0) / step)),
+      i = Math.floor(u),
+      j = Math.floor(v),
+      f = u - i,
+      g = v - j,
+      k = j * nx + i;
+    return (grid[k] * (1 - f) + grid[k + 1] * f) * (1 - g) + (grid[k + nx] * (1 - f) + grid[k + nx + 1] * f) * g;
+  };
+  /** The loops on which everything is a certain distance from the edge. The region lies to the left of each. */
+  const loops = at => {
+    const next = new Map(),
+      spot = (i, j, q) => {
+        // a point on the edge of a cell: q = 0 to the right of i, j; 1 above it
+        const a = grid[j * nx + i] - at,
+          b = grid[q ? (j + 1) * nx + i : j * nx + i + 1] - at,
+          t = a / (a - b);
+        return q ? [x0 + i * step, y0 + (j + t) * step] : [x0 + (i + t) * step, y0 + j * step];
+      },
+      key = (i, j, q) => (j * nx + i) * 2 + q,
+      pts = new Map();
+    for (let j = 0; j < ny - 1; j++)
+      for (let i = 0; i < nx - 1; i++) {
+        const c = [grid[j * nx + i], grid[j * nx + i + 1], grid[(j + 1) * nx + i + 1], grid[(j + 1) * nx + i]].map(v => v >= at),
+          n = c[0] + 2 * c[1] + 4 * c[2] + 8 * c[3];
+        if (!n || n === 15) continue;
+        const B = [i, j, 0],
+          R = [i + 1, j, 1],
+          U = [i, j + 1, 0],
+          L = [i, j, 1];
+        const go = {
+          1: [[B, L]], 2: [[R, B]], 3: [[R, L]], 4: [[U, R]], 5: [[B, R], [U, L]], 6: [[U, B]], 7: [[U, L]],
+          8: [[L, U]], 9: [[B, U]], 10: [[R, U], [L, B]], 11: [[R, U]], 12: [[L, R]], 13: [[B, R]], 14: [[L, B]],
+        }[n]; // prettier-ignore
+        for (const [a, b] of go) {
+          next.set(key(...a), key(...b));
+          pts.set(key(...a), spot(...a));
+        }
+      }
+    const out = [];
+    while (next.size) {
+      const loop = [];
+      let k = next.keys().next().value;
+      while (next.has(k)) {
+        const n = next.get(k);
+        loop.push(pts.get(k));
+        next.delete(k);
+        k = n;
+      }
+      if (loop.length > 7) out.push(loop);
+    }
+    return out;
+  };
+  return { dist, loops, x0, y0, nx, ny, step, grid };
+}
+/** Points evenly spaced along a loop or a line: {at(t): [x, y, direction], length}. */
+function along(pts, closed) {
+  const Q = closed ? [...pts, pts[0]] : pts,
+    L = [0];
+  for (let i = 1; i < Q.length; i++) L.push(L[i - 1] + Math.hypot(Q[i][0] - Q[i - 1][0], Q[i][1] - Q[i - 1][1]));
+  const length = L[L.length - 1],
+    spot = t => {
+      t = closed ? ((t % length) + length) % length : Math.max(0, Math.min(length, t));
+      let a = 0,
+        b = L.length - 1;
+      while (b - a > 1) {
+        const m = (a + b) >> 1;
+        if (L[m] <= t) a = m;
+        else b = m;
+      }
+      const f = (t - L[a]) / (L[b] - L[a] || 1);
+      return [Q[a][0] + (Q[b][0] - Q[a][0]) * f, Q[a][1] + (Q[b][1] - Q[a][1]) * f];
+    };
+  return {
+    length,
+    at(t, reach) {
+      const p = spot(t),
+        a = spot(t - reach),
+        b = spot(t + reach);
+      return [...p, Math.atan2(b[1] - a[1], b[0] - a[0])];
+    },
+  };
+}
+
+// ---- laying out ----
+/** Remembers where shapes lie, so that none ever touches another. clear(x, y) = is the ground free there? */
+function floor(s, clear = () => true, cell = 4) {
+  const taken = new Map(),
+    within = (Q, x, y) => {
+      let c = false;
+      for (let i = 0, j = Q.length - 1; i < Q.length; j = i++)
+        if (Q[i][1] > y !== Q[j][1] > y && x < ((Q[j][0] - Q[i][0]) * (y - Q[i][1])) / (Q[j][1] - Q[i][1]) + Q[i][0]) c = !c;
+      return c;
+    },
+    cells = P => {
+      const xs = P.map(p => p[0]),
+        ys = P.map(p => p[1]),
+        out = [];
+      for (let i = Math.floor(Math.min(...xs) / cell); i <= Math.floor(Math.max(...xs) / cell); i++)
+        for (let j = Math.floor(Math.min(...ys) / cell); j <= Math.floor(Math.max(...ys) / cell); j++) out.push(i + ',' + j);
+      return out;
+    },
+    poly = (id, x, y, k, a, m, grow) => {
+      const { few, c } = s.size(id);
+      return few.map(p => move({ x, y, s: k * grow, a, m }, p[0] - c[0], p[1] - c[1]));
+    };
+  const it = {
+    free(id, x, y, k, a = 0, m = 1, air = 1.05) {
+      const P = poly(id, x, y, k, a, m, air);
+      if (!P.every(p => clear(p[0], p[1]))) return false;
+      for (const q of cells(P))
+        for (const O of taken.get(q) || []) {
+          if (P.some(p => within(O, p[0], p[1])) || O.some(p => within(P, p[0], p[1]))) return false;
+        }
+      return true;
+    },
+    take(P) {
+      for (const q of cells(P)) (taken.get(q) || taken.set(q, []).get(q)).push(P);
+    },
+    /** Put a shape down if there is room for all of it. */
+    put(host, id, x, y, k, a = 0, look = 0, m = 1, air) {
+      if (!it.free(id, x, y, k, a, m, air)) return false;
+      it.take(poly(id, x, y, k, a, m, 1));
+      s.put(host, id, x, y, k, a, look, m);
+      return true;
+    },
+  };
+  return it;
+}
+/**
+ * A row of shapes along a path. items = [{id, look, h: height, turn: extra angle, m}] take turns.
+ * face: 'in' (their tops point away from the edge), 'out', 'up' (all upright).
+ */
+function row(s, ground, host, path, closed, items, { gap = 0.12, face = 'in', from = 0, air } = {}) {
+  const way = along(path, closed),
+    wide = items.map(i => {
+      const z = s.size(i.id),
+        k = i.h / z.h;
+      return { ...i, k, w: (Math.abs(Math.sin(i.turn || 0)) > 0.7 ? z.h : z.w) * k }; // one that lies down is as wide as it was high
+    }),
+    cycle = wide.reduce((t, i) => t + i.w * (1 + gap), 0);
+  let n = way.length / cycle;
+  n = closed ? Math.max(1, Math.floor(n + 0.08)) : Math.floor(n * wide.length + 0.08) / wide.length;
+  if (n <= 0) return 0;
+  const stretch = closed ? way.length / (n * cycle) : (way.length / (n * cycle)) * 1;
+  let t = from * way.length,
+    done = 0;
+  for (let i = 0; i < Math.round(n * wide.length); i++) {
+    const it = wide[i % wide.length],
+      step = it.w * (1 + gap) * stretch,
+      [x, y, dir] = way.at(t + step / 2, it.w / 3);
+    t += step;
+    // the region lies to the left of the path
+    const a = face === 'up' ? 0 : face === 'in' ? -dir : Math.PI - dir;
+    if (ground.put(host, it.id, x, y, it.k, a + (it.turn || 0), it.look, it.m || 1, air)) done++;
   }
-  const t = performance.now(),
-    c = new OffscreenCanvas(job.W, job.H),
-    g = c.getContext('2d', { willReadFrequently: true, alpha: false }), // kept in ordinary memory: graphics memory can run out
-    shapes = paint(g, job),
-    bitmap = c.transferToImageBitmap();
-  postMessage({ picture: job.picture, strip: job.strip, bitmap, shapes, ms: performance.now() - t }, [bitmap]);
+  return done;
+}
+/** Shapes that stand side by side, upright, from the middle to both sides. mirror = those on the left look the other way. */
+function frieze(s, ground, host, y, x0, x1, items, { gap = 0.12, mirror = true, middle = null, air } = {}) {
+  const wide = items.map(i => {
+    const z = s.size(i.id),
+      k = i.h / z.h;
+    return { ...i, k, w: z.w * k };
+  });
+  const mid = (x0 + x1) / 2;
+  let x = 0;
+  if (middle) {
+    const z = s.size(middle.id),
+      k = middle.h / z.h;
+    ground.put(host, middle.id, mid, y, k, middle.turn || 0, middle.look, 1, air);
+    x = (z.w * k) / 2;
+  }
+  for (let i = 0; ; i++) {
+    const it = wide[i % wide.length],
+      step = it.w * (1 + gap);
+    if (mid + x + step > x1 + it.w * gap) break;
+    for (const side of [1, -1])
+      ground.put(
+        host,
+        it.id,
+        mid + side * (x + step / 2),
+        y,
+        it.k,
+        side * (it.turn || 0),
+        it.look,
+        (it.m || 1) * (mirror ? side : 1),
+        air,
+      );
+    x += step;
+  }
+}
+
+/**
+ * Cloth: rows of large shapes, every other row moved by half, and a small one in each space between. Only whole ones are laid.
+ * Where a large one has no room, a small one may have. land = a region; big, small = [kind, look].
+ */
+function weave(s, host, land, { big, small, size, wide = 1.62, high = 0.84, margin, less = 0.46, tries = 8 }) {
+  const fit = (kind, h) => ((z = s.size(kind)) => h / Math.max(z.w, z.h))(),
+    dx = size * wide,
+    dy = size * high,
+    room = floor(s, (x, y) => land.dist(x, y) > margin, size * 0.9),
+    kb = fit(big[0], size),
+    ks = fit(small[0], size * less),
+    [right, top] = [land.x0 + land.nx * land.step, land.y0 + land.ny * land.step],
+    lattice = ([cx, cy], lay) => {
+      let n = 0;
+      for (let j = Math.floor((land.y0 - cy) / dy) - 1; cy + j * dy < top + dy; j++)
+        for (let i = Math.floor((land.x0 - cx) / dx) - 1; cx + i * dx < right + dx; i++)
+          for (const q of [0, 1]) {
+            const x = cx + (i + (j & 1 ? 0.5 : 0) + q / 2) * dx,
+              y = cy + j * dy;
+            if (land.dist(x, y) > 0) n += lay(x, y, q);
+          }
+      return n;
+    };
+  // move the cloth until as many as possible lie on it whole
+  let best = [-1];
+  for (let u = 0; u < tries; u++)
+    for (let v = 0; v < tries; v++) {
+      const at = [land.x0 + (u / tries) * dx, land.y0 + (v / tries) * 2 * dy],
+        n = lattice(at, (x, y, q) => (!q && room.free(big[0], x, y, kb) ? 1 : 0.2 * room.free(small[0], x, y, ks)));
+      if (n > best[0]) best = [n, at];
+    }
+  lattice(best[1], (x, y, q) => {
+    if (q || !room.put(host, big[0], x, y, kb, 0, big[1])) room.put(host, small[0], x, y, ks, 0, small[1]);
+    return 0;
+  });
+}
+
+return { sheet, region, field, along, floor, row, frieze, weave };
+})();
+const { PRINTED } = (() => {
+// Cloth printed with the shapes of an art form.
+/** Which art form belongs to which state, and how it is printed there: ground, large shape, small shape between: [shape, colour, size]. */
+const PRINTED = {
+  madhubani: { state: 'Bihar', on: ['b1'], big: ['feather', ['body']], small: ['fish', ['fish']] },
+  gond: { state: 'Madhya Pradesh', on: ['ground'], big: ['leaf', ['sun']], small: ['bird', ['bird']] },
+  warli: { state: 'Maharashtra', on: ['ground'], big: ['circle', ['ground', 1]], small: ['triangle', ['ground', 1]] },
+  pattachitra: { state: 'Odisha', on: ['ground'], big: ['flower', ['white']], small: ['leaf', ['a']] },
+  pichwai: { state: 'Rajasthan', on: ['ground'], big: ['lotus', ['pink']], small: ['drop', ['rose']] },
+  rajasthani: { state: 'Rajasthan', on: ['ground'], big: ['flower', ['b']], small: ['elephant', ['a']] },
+  kalamkari: { state: 'Andhra Pradesh', on: ['ground'], big: ['paisley', ['ground', 1]], small: ['flower', ['d']] },
+  ajrakh: { state: 'Gujarat', on: ['ground'], big: ['star', ['a']], small: ['diamond', ['d']] },
+  kolam: { state: 'Tamil Nadu', on: ['ground', 1], big: ['flower', ['ground']], small: ['gap', ['dot']] },
+  lippan: { state: 'Gujarat', on: ['red'], big: ['flower', ['ground', 1]], small: ['diamond', ['gold']] },
+  tower: { state: 'Madhya Pradesh', on: ['a'], big: ['tower', ['d']], small: ['diamond', ['d']] },
+  wall: { state: 'Karnataka', on: ['ground'], big: ['flower', ['d']], small: ['elephant', ['d']] },
+  ceiling: { state: 'Rajasthan', on: ['ground'], big: ['circle', ['d']], small: ['leaf', ['d']] },
+  wheel: { state: 'Odisha', on: ['ground'], big: ['circle', ['a']], small: ['leaf', ['d']] },
+  doorway: { state: 'Madhya Pradesh', on: ['ground'], big: ['flower', ['a']], small: ['elephant', ['d']] },
+  gopuram: { state: 'Tamil Nadu', on: ['ground'], big: ['flower', ['a']], small: ['elephant', ['d']] },
+  palace: { state: 'Rajasthan', on: ['ground'], big: ['palace', ['d']], small: ['flower', ['d']] },
+  window: { state: 'Gujarat', on: ['ground'], big: ['flower', ['stone']], small: ['leaf', ['b']] },
+  stepwell: { state: 'Rajasthan', on: ['a'], big: ['square', ['ground']], small: ['scale', ['b']] },
 };
-postMessage({ ready: true });
+
+return { PRINTED };
+})();
+const { lightness } = (() => {
+// The same drawing in three styles. A style decides colours, lines and depth. It never moves or changes a shape.
+//   painted   flat colour with outlines
+//   carved    raised from the stone or cut into it, in the same colours
+//   drawn     only lines, dark on light and light on dark by turns
+
+const STYLES = ['painted', 'carved', 'drawn'];
+const rgb = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16)),
+  hex = v =>
+    '#' +
+    v
+      .map(x =>
+        Math.round(Math.max(0, Math.min(255, x)))
+          .toString(16)
+          .padStart(2, '0'),
+      )
+      .join('');
+const blend = (a, b, t) => {
+  const [p, q] = [rgb(a), rgb(b)];
+  return hex(p.map((v, i) => v + (q[i] - v) * t));
+};
+/** How light a colour looks, from 0 to 1. */
+const lightness = c => {
+  const [r, g, b] = rgb(c).map(v => (v / 255) ** 2.2);
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) ** (1 / 2.2);
+};
+const INKS = ['#1c1a2e', '#7f2418', '#17386b', '#0d4f45'],
+  PAPER = '#fbf4e4';
+
+/** Reads the data of pack.mjs into a design that world.mjs understands. start = which colour set comes first. */
+function dress(data, style = 'painted', start = 0) {
+  const { fills, colours, sets, kinds } = data,
+    SETS = colours.length,
+    F = fills.length,
+    looks = SETS * F * 2, // a look is a colour set, a colour in it, and whether it is cut in
+    number = (set, fill, cut) => set + SETS * (fill + F * cut),
+    steps = data.looks.map(([fill, turn, pal, cut]) =>
+      Array.from({ length: looks }, (_, l) => {
+        const set = l % SETS;
+        return number(pal >= 0 ? pal : turn ? ((set >= sets ? 0 : set) + turn) % sets : set, fill, cut);
+      }),
+    ),
+    ink = INKS[start % INKS.length],
+    dark = colours.map(c => c.dark || blend(c.ground, '#000000', 0.62)),
+    light = colours.map(c => c.light || blend(c.ground, '#ffffff', 0.62)),
+    all = Array.from({ length: looks }, (_, l) => {
+      const set = l % SETS,
+        name = fills[Math.floor(l / SETS) % F],
+        cut = l >= SETS * F;
+      if (style === 'drawn') {
+        const [back, front] = (set + start) % 2 ? [ink, PAPER] : [PAPER, ink];
+        return { fill: cut ? blend(back, front, 0.16) : back, line: front, tone: blend(back, front, 0.74), cut };
+      }
+      const fill = colours[set][name],
+        line = colours[set].line || '#1b1320';
+      return {
+        fill,
+        line,
+        tone: lightness(fill) < 0.42 ? blend(fill, '#ffffff', 0.36) : blend(fill, blend(line, '#000000', 0.2), 0.5),
+        dark: dark[set],
+        light: light[set],
+        cut,
+      };
+    });
+  // how the whole picture is coloured where it lies inside itself
+  const whole = kinds[data.first].id,
+    seen = {};
+  for (const k of kinds)
+    for (const h of k.holds) if (h[0] === data.first) seen[data.looks[h[6]][0]] = (seen[data.looks[h[6]][0]] || 0) + 1;
+  const ground = data.ground ?? (seen[0] ? 0 : +Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0]);
+  const shapes = {},
+    own = new Set(data.also);
+  for (const k of kinds) {
+    const pairs = f => Array.from({ length: f.length / 2 }, (_, i) => [f[2 * i], f[2 * i + 1]]);
+    shapes[k.id] = {
+      out: pairs(k.out),
+      lines: k.lines.map(([w, closed, pts]) => ({ w: style === 'drawn' ? w * 1.35 : w, closed: !!closed, pts: pairs(pts) })),
+      kids: k.holds.map(([id, x, y, s, a, m, l]) => ({ id: kinds[id].id, T: { x, y, s, a, m }, look: steps[l] })),
+      pen: k.pen,
+    };
+  }
+  return {
+    shapes,
+    looks,
+    all,
+    relief: style === 'carved' ? 0.165 : 0,
+    // where there is nothing but lines, every shape needs one that can be seen (in Warli they have none)
+    pen: (id, thick) =>
+      style === 'drawn' && !own.has(id) ? Math.max(shapes[id].pen, (id === whole ? 0.014 : 0.066) * thick) : shapes[id].pen,
+    whole: { id: whole, looks: Array.from({ length: sets }, (_, i) => number((i + start) % sets, ground, 0)) },
+    // drawings made of this art form's shapes, which are not found in it: see compose.mjs
+    deep: data.deep,
+    also: (data.also || []).map(id => ({
+      id,
+      looks: Array.from({ length: sets }, (_, i) => number((i + start) % sets, ground, 0)),
+    })),
+  };
+}
+
+return { lightness };
+})();
+// Draws what you make on /make, in the background: words cut out of cloth, patterns, and pictures at any place.
+// The engine and compose.mjs stand before this. Every answer is a bitmap.
+const texts = {};
+/** How unlike two colours are, 0 to about 1.7. */
+const unlike = (a, b) => {
+  const [p, q] = [a, b].map(c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16) / 255));
+  return Math.hypot(...p.map((v, i) => v - q[i])) + 1.2 * Math.abs(lightness(a) - lightness(b));
+};
+/** All good ways to print an art form, the one from the map first: {on, big, small, line} with [shape, colour name]. */
+function ways(id, data) {
+  const first = PRINTED[id],
+    back = [first.on, ...data.fills.map(f => [f])].map(f => f[0]),
+    colour = data.colours[0],
+    s = sheet(data),
+    flat = k => ((z = s.size(k.id)) => Math.max(z.w, z.h) / Math.min(z.w, z.h))(),
+    shapes = data.kinds.filter(k => k.holds.length > 1 && flat(k) < 2.3).map(k => k.id),
+    all = [{ on: first.on, big: first.big, small: first.small }];
+  let n = 1;
+  // go through them in an order that looks free, but is always the same
+  const pick = m => ((n = Math.imul(n ^ (n >>> 15), 2246822519) + 2654435761), ((n ^ (n >>> 13)) >>> 0) % m);
+  for (let i = 0; i < 400 && all.length < 24; i++) {
+    const on = back[pick(back.length)],
+      big = shapes[pick(shapes.length)],
+      small = shapes[pick(shapes.length)],
+      [b, c] = [data.fills[pick(data.fills.length)], data.fills[pick(data.fills.length)]];
+    if (big === small || on === b || on === c || unlike(colour[on], colour[b]) < 0.62 || unlike(colour[on], colour[c]) < 0.62)
+      continue;
+    if (all.some(w => w.on[0] === on && w.big[0] === big)) continue;
+    all.push({ on: [on], big: [big, [b]], small: [small, [c]] });
+  }
+  return all;
+}
+const load = async (id, text) => JSON.parse((texts[id] ||= text));
+const canvas = (W, H) => {
+  const c = new OffscreenCanvas(W, H);
+  return [c, c.getContext('2d', { willReadFrequently: true })];
+};
+/** Paints a sheet: k pixels per unit, x, y = the middle. */
+function draw(s, root, style, start, { x, y, W, H, k, small = 2 }) {
+  const w = world(dress(s.data, style, start)),
+    [c, g] = canvas(W, H);
+  painter(w)(g, {
+    id: root,
+    look: w.also.find(a => a.id === root).looks[0],
+    e: 0,
+    T: HERE,
+    left: x - W / k / 2,
+    top: y + H / k / 2,
+    k,
+    W,
+    H,
+    small,
+  });
+  return [c, g, w];
+}
+const PAPER_SIZE = 9e4,
+  paper = s => s.kind('my paper', [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(p => p.map(v => v * PAPER_SIZE)), { root: true }); // prettier-ignore
+const jobs = {
+  /** Words. mask = how much of each pixel is letter, w by h pixels, one pixel = one unit. size = of the large shapes. */
+  words({ data, id, way, start, mask, w, h, k, size }) {
+    const s = sheet(data),
+      root = paper(s),
+      // distance from the edge of the letters: twice a pass for each direction (Felzenszwalb and Huttenlocher)
+      far = inside => {
+        const f = new Float64Array(w * h).map((_, i) => (mask[i] > 127 === inside ? 1e9 : 0)),
+          line = (get, set, n) => {
+            const v = new Int32Array(n),
+              z = new Float64Array(n + 1),
+              d = new Float64Array(n);
+            let m = 0;
+            z[0] = -1e18;
+            z[1] = 1e18;
+            for (let q = 1; q < n; q++) {
+              let t;
+              while (((t = (get(q) + q * q - get(v[m]) - v[m] * v[m]) / (2 * q - 2 * v[m])), t <= z[m])) m--;
+              v[++m] = q;
+              z[m] = t;
+              z[m + 1] = 1e18;
+            }
+            for (let q = 0, j = 0; q < n; q++) {
+              while (z[j + 1] < q) j++;
+              d[q] = (q - v[j]) ** 2 + get(v[j]);
+            }
+            for (let q = 0; q < n; q++) set(q, d[q]);
+          };
+        for (let i = 0; i < w; i++) line(q => f[q * w + i], (q, x) => (f[q * w + i] = x), h); // prettier-ignore
+        for (let j = 0; j < h; j++) line(q => f[j * w + q], (q, x) => (f[j * w + q] = x), w); // prettier-ignore
+        return f;
+      },
+      [a, b] = [far(true), far(false)],
+      // rows from the top down in the mask, from the bottom up here
+      grid = new Float64Array(w * h);
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < w; i++) {
+        const q = j * w + i,
+          m = mask[q];
+        grid[(h - 1 - j) * w + i] =
+          m > 2 && m < 253 && Math.sqrt(a[q]) < 1.5 && Math.sqrt(b[q]) < 1.5
+            ? m / 255 - 0.5
+            : Math.sqrt(a[q]) - Math.sqrt(b[q]) + (m > 127 ? -0.5 : 0.5);
+      }
+    const all = field(grid, w, h, 0, 0, 1),
+      turned = L => L.reduce((t, p, i) => ((q = L[(i + 1) % L.length]), t + p[0] * q[1] - q[0] * p[1]), 0),
+      loops = all.loops(0),
+      parts = loops.filter(L => turned(L) > 0).sort((p, q) => Math.min(...p.map(v => v[0])) - Math.min(...q.map(v => v[0])));
+    let order = 0;
+    parts.forEach((L, n) => {
+      const xs = L.map(p => p[0]),
+        ys = L.map(p => p[1]),
+        [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)],
+        L2 = (name, by = 0) => s.look(name, by + (way.many ? order : 0)),
+        me = s.kind('my ' + n, L);
+      s.put(root, me, ...s.size(me).c, 1, 0, L2(...way.on));
+      // only this letter, with the distances of all
+      const land = {
+        x0: x0 - 2,
+        y0: y0 - 2,
+        nx: x1 - x0 + 4,
+        ny: y1 - y0 + 4,
+        step: 1,
+        dist: (x, y) => (x < x0 - 1 || x > x1 + 1 || y < y0 - 1 || y > y1 + 1 ? -9 : all.dist(x, y)),
+      };
+      weave(s, me, land, {
+        big: [way.big[0], L2(...way.big[1])],
+        small: [way.small[0], L2(...way.small[1])],
+        size,
+        margin: size * 0.1,
+        wide: 1.5,
+        high: 0.8,
+      });
+      if (y1 - y0 > h * 0.1) order++;
+    });
+    s.data.deep = 40;
+    for (const q of s.data.kinds) q.pen = Math.min(q.pen, 0.35);
+    const [c, g, made] = draw(s, root, 'painted', start, {
+        x: w / 2,
+        y: h / 2,
+        W: Math.round(w * k),
+        H: Math.round(h * k),
+        k,
+        small: 1.6,
+      }),
+      path = new Path2D();
+    for (const L of loops) {
+      L.forEach(([x, y], i) => path[i ? 'lineTo' : 'moveTo'](x * k, (h - y) * k));
+      path.closePath();
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.globalCompositeOperation = 'destination-in';
+    g.fill(path, 'evenodd');
+    g.globalCompositeOperation = 'source-over';
+    g.lineJoin = 'round';
+    g.lineWidth = Math.max(1, size * 0.04 * k);
+    g.strokeStyle = made.all[s.look(...way.on)].line;
+    g.stroke(path);
+    return c;
+  },
+  /** A pattern that fills W by H pixels. size = of the large shapes, in pixels. tile: exactly one repeat, so that copies join up. */
+  pattern({ data, id, way, start, W, H, size, rows, tile }) {
+    const s = sheet(data),
+      root = paper(s),
+      L = (name, by = 0) => s.look(name, by),
+      fit = (kind, h) => ((z = s.size(kind)) => h / Math.max(z.w, z.h))();
+    for (const q of s.data.kinds) q.pen = Math.min(q.pen, 0.4);
+    s.data.deep = 40;
+    if (!rows) {
+      const dx = size * 1.62,
+        dy = size * 0.84;
+      if (tile) (W = Math.round(dx)), (H = Math.round(2 * dy));
+      const [ex, ey] = tile ? [W, H / 2] : [dx, dy],
+        [nx, ny] = [Math.ceil(W / ex / 2) + 1, Math.ceil(H / ey / 2) + 1];
+      const ground = s.kind('my ground', [[-W, -H], [W, -H], [W, H], [-W, H]]); // prettier-ignore
+      s.put(root, ground, 0, 0, 1, 0, L(...way.on));
+      for (let j = -ny; j <= ny; j++)
+        for (let i = -nx; i <= nx; i++)
+          for (const q of [0, 1]) {
+            const [kind, look] = q ? way.small : way.big;
+            s.put(ground, kind, (i + (j & 1 ? 0.5 : 0) + q / 2) * ex, j * ey, fit(kind, size * (q ? 0.46 : 1)), 0, L(...look));
+          }
+    } else {
+      // rows on strips of cloth, each with its own shapes. Every row repeats a whole number of times across the width
+      const plan = [
+          { h: 1.3, on: way.on, items: [way.big, way.small], of: [0.8, 0.42] },
+          { h: 0.44, on: way.big[1], items: [way.small], of: [0.72], swap: true },
+          { h: 0.8, on: way.small[1], items: [way.big], of: [0.8], swap: true },
+          { h: 0.44, on: way.big[1], items: [way.small], of: [0.72], swap: true }, // shapes this high, in parts of the strip
+        ],
+        period = plan.reduce((t, r) => t + r.h, 0) * size;
+      if (tile) (W = Math.round(size * 6)), (H = Math.round(period));
+      const scale = tile ? H / period : 1;
+      let y = H / 2 + (tile ? 0 : period * 0.4);
+      for (let n = 0; y > -H / 2; n++) {
+        const r = plan[n % 4],
+          h = r.h * size * scale,
+          strip = s.kind('my strip ' + n, [[-W, y - h], [W, y - h], [W, y], [-W, y]], { pen: size * 0.022 }); // prettier-ignore
+        s.put(root, strip, ...s.size(strip).c, 1, 0, L(...r.on));
+        const wide = r.items.map(([kind], i) =>
+            ((z = s.size(kind), k = Math.min((r.of[i] * h) / z.h, (1.5 * r.of[i] * h) / z.w)) => ({ kind, k, w: z.w * k }))(),
+          ),
+          need = wide.reduce((t, i) => t + i.w, 0) + size * 0.16 * wide.length,
+          times = Math.max(1, Math.round(W / need)),
+          step = W / times;
+        for (let i = -times; i < 2 * times; i++) {
+          let x = -W / 2 + i * step + (step - (need - size * 0.16 * wide.length)) / 2 / wide.length;
+          const gap = (step - wide.reduce((t, i) => t + i.w, 0)) / wide.length;
+          wide.forEach((it, j) => {
+            s.put(strip, it.kind, x + it.w / 2, y - h / 2, it.k, 0, L(...(r.swap ? way.on : r.items[j][1])));
+            x += it.w + gap;
+          });
+        }
+        y -= h;
+      }
+    }
+    return draw(s, root, 'painted', start, { x: 0, y: 0, W: Math.round(W), H: Math.round(H), k: 1, small: 1.8 })[0];
+  },
+};
+onmessage = async ({ data: job }) => {
+  try {
+    if (job.text) return void (texts[job.id] = job.text);
+    const data = JSON.parse(texts[job.id]),
+      list = ways(job.id, data),
+      way = { ...list[job.way % list.length], many: job.many },
+      c = jobs[job.kind]({ ...job, data, way }),
+      bitmap = c.transferToImageBitmap();
+    postMessage({ number: job.number, bitmap, ways: list.length, sets: data.sets }, [bitmap]);
+  } catch (e) {
+    postMessage({ number: job.number, error: String(e?.stack || e) });
+  }
+};

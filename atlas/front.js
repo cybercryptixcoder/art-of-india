@@ -7,27 +7,52 @@ const $ = id => document.getElementById(id),
   root = document.documentElement;
 
 // an address of an art form, from before there was a front page
-if (ARTS[location.hash.slice(1).split('/')[0]]) location.replace('view' + location.hash);
+const old = () => ARTS[location.hash.slice(1).split('/')[0]] && location.replace('view' + location.hash);
+old();
+addEventListener('hashchange', old);
 
 const lens = lensOf(HOST),
   H = () => innerHeight;
 
 // ---- everything that follows the scroll ----
-const sprays = [...document.querySelectorAll('.spray')].map(el => ({ el, hero: !!el.closest('.hero'), box: el.parentElement, p: 0 })),
+const sprays = [...document.querySelectorAll('.spray')].map(el => ({
+    el,
+    hero: !!el.closest('.hero'),
+    box: el.parentElement,
+    p: 0,
+  })),
   inside = document.querySelector('.inside'),
   stage = document.querySelector('.stage'),
   lines = [...document.querySelectorAll('.line')].map(el => ({ el, at: +el.dataset.at, stays: 'stays' in el.dataset })),
-  drifts = [...document.querySelectorAll('.drift')].map(el => ({ el, x: +el.dataset.x, at: +el.dataset.at, z: +el.dataset.z, a: +el.dataset.a })),
+  drifts = [...document.querySelectorAll('.drift')].map(el => ({
+    el,
+    x: +el.dataset.x,
+    at: +el.dataset.at,
+    z: +el.dataset.z,
+    a: +el.dataset.a,
+  })),
   cloths = [...document.querySelectorAll('.cloth')].map((el, i) => ({ el, i, x: +el.dataset.x, y: +el.dataset.y })),
   land = document.querySelector('.land'),
-  tiles = [...document.querySelectorAll('.wall a')].map(el => ({ el, pic: el.querySelector('.pic > span'), id: el.dataset.art, y: 0, near: 0 }));
+  sheets = [...document.querySelectorAll('.table a')].map((el, i) => ({ el, z: [170, 40, 250][i] })),
+  tiles = [...document.querySelectorAll('.wall a')].map(el => ({
+    el,
+    pic: el.querySelector('.pic > span'),
+    id: el.dataset.art,
+    y: 0,
+    near: 0,
+  }));
 let deep = null, // the peacock
   at = scrollY, // where the page is, smoothly
   mouse = [0, 0],
   sway = [0, 0],
   born = performance.now(),
   before = born;
-if (!still) addEventListener('pointermove', e => e.pointerType === 'mouse' && (mouse = [(e.clientX / innerWidth - 0.5) * -16, (e.clientY / H() - 0.5) * -12]), { passive: true });
+if (!still)
+  addEventListener(
+    'pointermove',
+    e => e.pointerType === 'mouse' && (mouse = [(e.clientX / innerWidth - 0.5) * -16, (e.clientY / H() - 0.5) * -12]),
+    { passive: true },
+  );
 
 /** Each time the peacock fits exactly, it rests for a moment. */
 const steps = v => {
@@ -67,7 +92,8 @@ function frame(now) {
       come = clamp(1 - top / H(), 0, 1);
     if (!still) {
       deep.to(steps(q * DEPTH), dt);
-      $('lens').style.transform = `translate(-50%, -50%) translateY(${((1 - come) * H() * 0.1).toFixed(1)}px) scale(${(0.8 + 0.2 * ease(come)).toFixed(4)})`;
+      $('lens').style.transform =
+        `translate(-50%, -50%) translateY(${((1 - come) * H() * 0.1).toFixed(1)}px) scale(${(0.8 + 0.2 * ease(come)).toFixed(4)})`;
       const narrow = innerWidth <= 860;
       for (const l of lines) {
         let d = (q - l.at) / (narrow ? 0.085 : 0.13); // 0 = in the middle of its time
@@ -92,7 +118,9 @@ function frame(now) {
     for (const c of cloths) {
       const t = ease(clamp(q * 1.7 - 0.2 - c.y * 0.62, 0, 1)),
         away = 1 - t;
-      c.el.style.transform = away ? `translate(${((c.x - 0.45) * away * 320).toFixed(1)}px, ${((-0.35 - c.y * 0.2) * away * 300).toFixed(1)}px) scale(${(1 + away * 0.5).toFixed(3)}) rotate(${((c.i % 2 ? 9 : -9) * away).toFixed(2)}deg)` : '';
+      c.el.style.transform = away
+        ? `translate(${((c.x - 0.45) * away * 320).toFixed(1)}px, ${((-0.35 - c.y * 0.2) * away * 300).toFixed(1)}px) scale(${(1 + away * 0.5).toFixed(3)}) rotate(${((c.i % 2 ? 9 : -9) * away).toFixed(2)}deg)`
+        : '';
       c.el.style.opacity = clamp(t * 2.2, 0, 1).toFixed(3);
     }
   }
@@ -106,6 +134,11 @@ function frame(now) {
       t.el.style.transform = shift ? `translateY(${shift.toFixed(1)}px)` : '';
     });
   }
+  // three sheets, each at its own height above the table
+  const o = sheets[0].el.parentElement.getBoundingClientRect();
+  if (!still && o.top < H() * 1.3 && o.bottom > -200)
+    for (const s of sheets)
+      s.el.style.setProperty('--y', (((o.top + o.height / 2 - lag - H() / 2) / H()) * s.z).toFixed(1) + 'px');
   fall?.step(dt);
 }
 
@@ -137,14 +170,18 @@ function falling(t) {
   t.pic.append(canvas);
   me.glass = lens(canvas, t.id, it);
 }
-let soon = 0;
+let soon = 0,
+  over = null; // Safari may say a second time, and late, that the picture before was left
 for (const t of tiles) {
   t.el.addEventListener('pointerenter', e => {
     if (e.pointerType !== 'mouse') return;
+    over = t;
     clearTimeout(soon);
     soon = setTimeout(falling, 90, t);
   });
   t.el.addEventListener('pointerleave', () => {
+    if (over !== t) return;
+    over = null;
     clearTimeout(soon);
     falling(null);
   });
@@ -167,9 +204,13 @@ function tell(name) {
   }
   const arts = MAP.states[name];
   told.innerHTML = `<h2>${name}</h2><ul class="${arts.length > 3 ? 'few' : ''}">${arts
-    .map(id => `<li><a href="view#${id}" data-art="${id}"><img alt="" src="${ARTS[id].whole}"><div><b>${ARTS[id].name}</b><span>${ARTS[id].place}. ${ARTS[id].holds}</span></div></a></li>`)
+    .map(
+      id =>
+        `<li><a href="view#${id}" data-art="${id}"><img alt="" src="${ARTS[id].whole}"><div><b>${ARTS[id].name}</b><span>${ARTS[id].place}. ${ARTS[id].holds}</span></div></a></li>`,
+    )
     .join('')}</ul>`;
-  for (const a of told.querySelectorAll('a')) for (const type of ['pointerenter', 'focus']) a.addEventListener(type, () => wear(name, a.dataset.art));
+  for (const a of told.querySelectorAll('a'))
+    for (const type of ['pointerenter', 'focus']) a.addEventListener(type, () => wear(name, a.dataset.art));
 }
 /** Print a state with another of its art forms. */
 function wear(name, art) {
@@ -201,7 +242,10 @@ for (const p of states) {
     if (innerWidth <= 860 && told.getBoundingClientRect().top > H() * 0.72) told.scrollIntoView({ block: 'center' });
   };
   p.addEventListener('click', pick);
-  p.addEventListener('keydown', e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick(), told.querySelector('a')?.focus()));
+  p.addEventListener(
+    'keydown',
+    e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pick(), told.querySelector('a')?.focus()),
+  );
   p.addEventListener('focus', () => p.matches(':focus-visible') && ((chosen = null), tell(name)));
 }
 document.addEventListener('click', e => {
@@ -209,10 +253,24 @@ document.addEventListener('click', e => {
 });
 tell(null);
 
+/** The peacock gets a whole, even number of pixels each way, so that it is not blurred by lying between them. */
+function even() {
+  const e = $('lens'),
+    { w, h } = ARTS.madhubani.it;
+  e.style.width = e.style.height = '';
+  const W = 2 * Math.round(e.offsetWidth / 2);
+  e.style.width = W + 'px';
+  e.style.height = 2 * Math.round((W * h) / w / 2) + 'px';
+}
+even();
+addEventListener('resize', even);
+
 document.body.classList.add('on');
 requestAnimationFrame(frame);
 // the live view is next: have it ready
-addEventListener('load', () => setTimeout(() => document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href: 'view' })), 1500));
+addEventListener('load', () =>
+  setTimeout(() => document.head.append(Object.assign(document.createElement('link'), { rel: 'prefetch', href: 'view' })), 1500),
+);
 window.front = {
   get deep() {
     return deep;

@@ -8,7 +8,8 @@ Read [HANDOFF.md](HANDOFF.md) first. It says where things stand and what to do n
 npm install             # once, only for the tests
 npm run build           # the site, Endless: atlas/ -> dist/. This is what gets deployed. Commit both
 npm start               # the same, and serves it at http://localhost:8080
-npm test                # tests the site, about 20 minutes. node atlas/test.mjs site page phone for 2 minutes
+npm test                # tests the site, about 25 minutes. node atlas/test.mjs front make for 5, site page phone for 2
+node atlas/landing/make.mjs   # redraw the pictures of the front page. node atlas/landing/own.mjs: its examples and the link preview
 npm run atlas:one-file  # atlas/one-file/index.html, one file for claude.ai
 npm run format          # after editing code
 
@@ -31,7 +32,8 @@ npm run endless:test    # about 5 minutes
 7. **Draw a still and look at it** before building a new style into the engine.
 8. **Leave `experiments/` as it is.** It is a record.
 9. **After any change, look at the page yourself,** not only at the tests.
-10. **Update** `HANDOFF.md` and the document you affected, in the same commit.
+10. **White, calm, little text.** The art is the accent, not the page. See HANDOFF.md, "How the site should look".
+11. **Update** `HANDOFF.md` and the document you affected, in the same commit.
 
 ## Where to find things
 

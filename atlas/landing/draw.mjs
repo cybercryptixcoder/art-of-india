@@ -17,7 +17,10 @@ export const art = async id => (kept[id] ||= JSON.parse(await data(id)));
  * Paints part of a sheet. box = {x, y: middle, w, h} in its units, k = pixels per unit.
  * keep, drop: outlines. Nothing outside all of keep remains, and nothing inside drop. Returns a PNG, see-through there.
  */
-export async function paint(data, { root, style = 'painted', start: first = 0, box, k, keep = null, drop = null, pen = 0, small = 1.6 }) {
+export async function paint(
+  data,
+  { root, style = 'painted', start: first = 0, box, k, keep = null, drop = null, pen = 0, small = 1.6 },
+) {
   if (!page) await start();
   const url = await page.evaluate(
     ({ data, root, style, first, box, k, keep, drop, pen, small }) => {
@@ -26,8 +29,19 @@ export async function paint(data, { root, style = 'painted', start: first = 0, b
         H = Math.round(box.h * k),
         c = Object.assign(document.createElement('canvas'), { width: W, height: H }),
         g = c.getContext('2d', { willReadFrequently: true }),
-        o = root ? { id: root, look: w.also.find(a => a.id === root).looks[0], e: 0 } : { id: w.whole.id, look: w.whole.looks[0], e: 0 };
-      painter(w)(g, { ...o, T: { x: 0, y: 0, s: 1, a: 0, m: 1 }, left: box.x - box.w / 2, top: box.y + box.h / 2, k, W, H, small });
+        o = root
+          ? { id: root, look: w.also.find(a => a.id === root).looks[0], e: 0 }
+          : { id: w.whole.id, look: w.whole.looks[0], e: 0 };
+      painter(w)(g, {
+        ...o,
+        T: { x: 0, y: 0, s: 1, a: 0, m: 1 },
+        left: box.x - box.w / 2,
+        top: box.y + box.h / 2,
+        k,
+        W,
+        H,
+        small,
+      });
       const path = loops => {
         const p = new Path2D();
         for (const Q of loops) {

@@ -264,7 +264,54 @@ export function frieze(s, ground, host, y, x0, x1, items, { gap = 0.12, mirror =
       step = it.w * (1 + gap);
     if (mid + x + step > x1 + it.w * gap) break;
     for (const side of [1, -1])
-      ground.put(host, it.id, mid + side * (x + step / 2), y, it.k, side * (it.turn || 0), it.look, (it.m || 1) * (mirror ? side : 1), air);
+      ground.put(
+        host,
+        it.id,
+        mid + side * (x + step / 2),
+        y,
+        it.k,
+        side * (it.turn || 0),
+        it.look,
+        (it.m || 1) * (mirror ? side : 1),
+        air,
+      );
     x += step;
   }
+}
+
+/**
+ * Cloth: rows of large shapes, every other row moved by half, and a small one in each space between. Only whole ones are laid.
+ * Where a large one has no room, a small one may have. land = a region; big, small = [kind, look].
+ */
+export function weave(s, host, land, { big, small, size, wide = 1.62, high = 0.84, margin, less = 0.46, tries = 8 }) {
+  const fit = (kind, h) => ((z = s.size(kind)) => h / Math.max(z.w, z.h))(),
+    dx = size * wide,
+    dy = size * high,
+    room = floor(s, (x, y) => land.dist(x, y) > margin, size * 0.9),
+    kb = fit(big[0], size),
+    ks = fit(small[0], size * less),
+    [right, top] = [land.x0 + land.nx * land.step, land.y0 + land.ny * land.step],
+    lattice = ([cx, cy], lay) => {
+      let n = 0;
+      for (let j = Math.floor((land.y0 - cy) / dy) - 1; cy + j * dy < top + dy; j++)
+        for (let i = Math.floor((land.x0 - cx) / dx) - 1; cx + i * dx < right + dx; i++)
+          for (const q of [0, 1]) {
+            const x = cx + (i + (j & 1 ? 0.5 : 0) + q / 2) * dx,
+              y = cy + j * dy;
+            if (land.dist(x, y) > 0) n += lay(x, y, q);
+          }
+      return n;
+    };
+  // move the cloth until as many as possible lie on it whole
+  let best = [-1];
+  for (let u = 0; u < tries; u++)
+    for (let v = 0; v < tries; v++) {
+      const at = [land.x0 + (u / tries) * dx, land.y0 + (v / tries) * 2 * dy],
+        n = lattice(at, (x, y, q) => (!q && room.free(big[0], x, y, kb) ? 1 : 0.2 * room.free(small[0], x, y, ks)));
+      if (n > best[0]) best = [n, at];
+    }
+  lattice(best[1], (x, y, q) => {
+    if (q || !room.put(host, big[0], x, y, kb, 0, big[1])) room.put(host, small[0], x, y, ks, 0, small[1]);
+    return 0;
+  });
 }

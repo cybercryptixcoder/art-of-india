@@ -123,6 +123,18 @@ The owner chose the name Endless and asked for the repo to be made ready to depl
 
 **Lesson: test what will be served, with the headers it will be served with.**
 
+## The front page (1 January)
+
+The owner asked for a front page with all the art, a map of India, and a way to make your own words, patterns and wallpapers.
+
+- **The first try was the art itself:** gateways in six traditions to scroll through, and the name in letters full of patterns on yellow. He called it ugly and tacky. He wanted a white postcard with flowers in the corners. [The gateways](../mockups/gateways/README.md) are kept as a record.
+- **The same shapes, used sparingly, look far better.** One flower on white shows more of the art than a wall of it.
+- **The best effect was already in the maths.** Every picture holds an upright copy of itself, so scrolling into a feather ends on exactly the same peacock. That needed no film and no trick.
+- **Look at the pictures the tests take.** All tests passed while, with "reduce motion" on, four lines of text lay on top of each other. The test had asked whether they were visible, not whether they could be read.
+- **Safari says "left" twice.** After a picture's canvas was removed, its engine reported a second time, and late, that the pointer had left. That stopped the next picture. Found only by running the tests in that engine.
+
+**Lesson: show the first drawing early. Two sentences from the owner changed everything that came after.**
+
 ## The black flicker
 
 During a dive, the screen began flashing black and white. It could not be reproduced on the test machine, which has no graphics chip, so **this explanation is a well-supported guess, not a proven cause**:

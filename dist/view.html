@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Endless: Indian art you can zoom into for ever</title>
+<meta name="description" content="Zoom for ever through nineteen Indian art forms, from Madhubani and Warli painting to the carved wheel of Konark. Every picture holds itself, again and again.">
+<meta name="theme-color" content="#ffffff">
+<link rel="canonical" href="https://endless.apparentlyworks.com/">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Endless">
+<meta property="og:title" content="Endless: Indian art you can zoom into for ever">
+<meta property="og:description" content="Zoom for ever through nineteen Indian art forms, from Madhubani and Warli painting to the carved wheel of Konark. Every picture holds itself, again and again.">
+<meta property="og:url" content="https://endless.apparentlyworks.com/">
+<meta property="og:image" content="https://endless.apparentlyworks.com/share.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Endless, on white paper, with flowers, leaves and birds from Indian art forms in two corners">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  @font-face { font-family: Gotu; src: url(/assets/gotu-latin.1cfc43b4c3.woff2) format("woff2"); font-display: swap; }
+  @font-face { font-family: Gotu; src: url(/assets/gotu-anant.e39608b468.woff2) format("woff2"); font-display: swap; unicode-range: U+0900-097F; }
+  :root { color-scheme: light; --ink: #1d1a24; --soft: #6b6575; --paper: #fff; --warm: #f4f1f6; --rose: #d95f82; }
+  @view-transition { navigation: auto; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 400 16px/1.4 Gotu, "Gill Sans", Optima, system-ui, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+  canvas:active { cursor: grabbing; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  button:focus-visible, [role=radio]:focus-visible { outline: 2px solid var(--rose); outline-offset: 2px; }
+  svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  .card { background: var(--paper); box-shadow: 0 1px 2px rgb(29 26 36 / .16), 0 8px 26px rgb(29 26 36 / .2); }
+  .fades { transition: opacity .6s; }
+  .quiet .fades { opacity: 0; }
+
+  /* the label beside the picture, as in a museum */
+  .label { position: fixed; left: 16px; bottom: 16px; width: max-content; max-width: min(300px, calc(50vw - 262px)); padding: 14px 20px 15px; border-radius: 4px; pointer-events: none; }
+  .label a { pointer-events: auto; font-size: 15px; text-decoration-color: var(--rose); text-decoration-thickness: 1.5px; text-underline-offset: .3em; color: inherit; }
+  .label a:hover { text-decoration-thickness: 3px; }
+  .label h1 { margin: 8px 0 0; font-weight: 400; font-size: 29px; line-height: 1.15; text-wrap: balance; }
+  .label p { margin: 2px 0 0; font-size: 15px; color: var(--soft); }
+  .label .holds { margin-top: 8px; color: var(--ink); text-wrap: pretty; }
+
+  .dock { position: fixed; left: 0; right: 0; bottom: 16px; width: max-content; margin: auto; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 32px; }
+  .dock button { display: grid; place-items: center; min-width: 44px; height: 44px; border-radius: 99px; }
+  .dock button:hover, .styles button:hover:not([aria-checked=true]) { background: var(--warm); }
+  .dock hr { height: 26px; margin: 0 5px; border: 0; background: var(--ink); opacity: .14; width: 1px; }
+  #open { display: flex; gap: 9px; padding: 0 14px 0 5px; }
+  #open img { width: 36px; height: 36px; border-radius: 50%; object-fit: cover; }
+  .dock #dive { min-width: 78px; padding: 0 18px; margin: 0 3px; background: var(--ink); color: var(--paper); }
+  .dock #dive:hover { background: #43344f; }
+
+  .styles { position: fixed; right: 16px; bottom: 16px; display: flex; align-items: center; gap: 2px; padding: 5px; border-radius: 32px; }
+  .styles button { height: 44px; padding: 0 13px; border-radius: 99px; }
+  .styles [aria-checked=true] { background: var(--ink); color: var(--paper); }
+  .styles #colours { display: grid; place-items: center; width: 44px; padding: 0; }
+  #colours span { display: flex; }
+  #colours i { width: 13px; height: 13px; border-radius: 50%; box-shadow: 0 0 0 1px rgb(29 26 36 / .3); }
+  #colours i + i { margin-left: -4px; }
+
+  #note, #depth { position: fixed; left: 0; right: 0; bottom: 82px; width: max-content; margin: auto; padding: 3px 13px; border-radius: 20px; background: var(--ink); color: var(--paper); font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none; }
+  #depth:empty, #note:empty { display: none; }
+  #note { max-width: calc(100vw - 32px); text-align: center; text-wrap: balance; }
+  /* until the script runs there is nothing to show; if it never does, say why */
+  body:not(.on) .card { visibility: hidden; }
+  body:not(.on) #note { bottom: 50%; animation: late 7s step-end; }
+  @keyframes late { from { visibility: hidden; } }
+  #note:not(:empty) + #depth { display: none; }
+  #depth sup { font-size: .75em; line-height: 0; }
+
+  /* the gallery */
+  dialog { width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--paper); color: var(--ink); overscroll-behavior: contain; }
+  dialog[open] { animation: rise .28s cubic-bezier(.2, .8, .3, 1); }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
+  .room { max-width: 1160px; margin: auto; padding: 0 28px 40px; }
+  .room header { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; margin: 0 -28px; padding: 18px 28px 12px; background: var(--paper); }
+  .room h2 { margin: 0; font-weight: 400; font-size: 38px; line-height: 1.1; }
+  .room .about { margin: 0; }
+  .room h3 { margin: 30px 0 14px; font-weight: 400; font-size: 23px; line-height: 1.2; }
+  #close { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; margin-right: -10px; }
+  #close:hover { background: var(--warm); }
+  .wall { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: 20px 18px; align-items: start; }
+  .wall button { display: block; padding: 0; text-align: left; border-radius: 6px; }
+  .wall img { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; transition: transform .18s; }
+  .wall button:hover img { transform: scale(1.025); }
+  .wall [aria-current=true] img { box-shadow: 0 0 0 4px var(--paper), 0 0 0 6px var(--rose); }
+  .wall b { display: block; margin-top: 10px; font-weight: 400; font-size: 18px; line-height: 1.2; }
+  .wall small { font-size: 14px; color: var(--soft); }
+  .room footer { margin-top: 34px; font-size: 15px; color: var(--soft); max-width: 62ch; }
+
+  /* not enough room for three things in one row */
+  @media (max-width: 1160px) {
+    .label { bottom: auto; top: 14px; left: 14px; max-width: 300px; }
+    .styles { bottom: auto; top: 14px; right: 14px; }
+  }
+  @media (max-width: 700px) {
+    .label { max-width: calc(100% - 28px); padding: 9px 15px 10px; }
+    .label h1 { font-size: 22px; margin-top: 4px; }
+    .label .holds { display: none; }
+    .dock { bottom: max(10px, env(safe-area-inset-bottom)); }
+    .dock hr, #open span { display: none; }
+    #open { padding: 0 4px; }
+    .dock { gap: 0; }
+    .dock #dive { min-width: 66px; padding: 0 14px; margin: 0 2px; }
+    .styles { top: auto; right: 0; left: 0; margin: auto; width: max-content; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 64px); }
+    #note { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 132px); }
+    #depth { bottom: auto; top: 16px; right: 14px; left: auto; }
+    .room { padding: 0 16px 32px; }
+    .room header { margin: 0 -16px; padding: 14px 16px 10px; }
+    .wall { grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 16px 12px; }
+    .wall b { font-size: 15.5px; }
+  }
+  @media (max-width: 372px) { .dock #in, .dock #out { display: none; } }
+  @media (max-height: 520px) { .label .holds { display: none; } }
+  @media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } .fades, .wall img { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="view" tabindex="0" role="img" inert></canvas>
+
+<div class="label card fades"><a href="./" id="front">Endless</a><h1 id="name"></h1><p id="place"></p><p class="holds" id="holds" aria-live="polite"></p></div>
+<div id="note" role="status">This picture is drawn live. If it does not appear, please try a recent Chrome, Safari, Firefox or Edge.</div>
+<div id="depth" class="fades" aria-live="off"></div>
+<noscript><style>body:not(.on) #note { animation: none; }</style></noscript>
+
+<div class="styles card fades" role="radiogroup" aria-label="Style" inert>
+  <button role="radio" data-style="painted">Painted</button>
+  <button role="radio" data-style="carved">Carved</button>
+  <button role="radio" data-style="drawn">Drawn</button>
+  <button id="colours" aria-label="Other colours" title="Other colours (C)"><span></span></button>
+</div>
+
+<nav class="dock card fades" aria-label="Art form and zoom" inert>
+  <button id="prev" aria-label="Previous art form" title="Previous ( [ )"><svg viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg></button>
+  <button id="open" aria-haspopup="dialog" aria-label="All art forms" title="All art forms (G)"><img alt="" id="thumb"><span>All art forms</span></button>
+  <button id="next" aria-label="Next art form" title="Next ( ] )"><svg viewBox="0 0 24 24"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg></button>
+  <hr>
+  <button id="out" aria-label="Zoom out"><svg viewBox="0 0 24 24"><path d="M5.5 12h13"/></svg></button>
+  <button id="in" aria-label="Zoom in"><svg viewBox="0 0 24 24"><path d="M5.5 12h13M12 5.5v13"/></svg></button>
+  <button id="dive" aria-pressed="false">Dive</button>
+  <button id="home" aria-label="Back to the start" title="Back to the start (H)"><svg viewBox="0 0 24 24"><path d="M4.500 9V4.500H9M15 4.500h4.500V9M19.500 15v4.500H15M9 19.500H4.500V15"/></svg></button>
+</nav>
+
+<dialog id="gallery" aria-label="All art forms">
+  <div class="room">
+    <header><h2>All art forms</h2><button id="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+    <p class="about">Nineteen Indian art forms. Every picture holds itself, for ever.</p>
+    <div id="rooms"></div>
+    <footer>Drawn by a program in the style of these traditions, not by their artists. Built by Shreyas Naik.</footer>
+  </div>
+</dialog>
+
+<script src="assets/app.89e269d2b1.js" defer></script>
+</body>
+</html>

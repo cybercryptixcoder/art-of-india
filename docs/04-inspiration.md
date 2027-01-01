@@ -14,7 +14,7 @@ Khosla's paper about making it, [*The Charitra of a Character*](https://www.typo
 - A figure can fill a strict shape (a letter, or in our case a box) and still be alive, if its pose is designed for that shape.
 - Work like this is a collaboration with named artists.
 
-**It is inspiration only.** The letters are other people's artwork. Do not copy, trace or commit them. The poster image is deliberately not in this repo.
+**It is inspiration only.** The letters are other people's artwork. Do not copy, trace or commit them. It is for sale, but its page names no terms for websites, so the site uses Gotu instead, an open typeface whose English and Hindi letters were drawn together. The poster image is deliberately not in this repo.
 
 ## 2. A Chinese landscape that never ends
 

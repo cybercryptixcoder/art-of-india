@@ -81,12 +81,16 @@ function lensOf(host) {
     function draw() {
       if (!pics.length) return;
       const order = [...pics].sort((a, b) => a.u - b.u),
-        from = Math.max(0, order.findLastIndex(p => p.u <= u + 1e-6)),
+        exact = order.find(p => Math.abs(p.u - u) < 1e-6), // at rest: nothing but the picture made for just this place
+        from = Math.max(
+          0,
+          order.findLastIndex(p => p.u <= u + 1e-6),
+        ),
         F = [W / 2 + k * (fixed[0] - bx), H / 2 - k * (fixed[1] - by)];
       g.globalCompositeOperation = 'source-over';
       g.setTransform(1, 0, 0, 1, 0, 0);
       g.clearRect(0, 0, W, H);
-      for (const p of order.slice(from)) {
+      for (const p of exact ? [exact] : order.slice(from)) {
         const f = grown(u - p.u);
         if (f < 0.12) continue;
         g.imageSmoothingQuality = f < 0.7 ? 'high' : 'low';

@@ -84,10 +84,14 @@ export function dress(data, style = 'painted', start = 0) {
     all,
     relief: style === 'carved' ? 0.165 : 0,
     // where there is nothing but lines, every shape needs one that can be seen (in Warli they have none)
-    pen: (id, thick) => (style === 'drawn' && !own.has(id) ? Math.max(shapes[id].pen, (id === whole ? 0.014 : 0.066) * thick) : shapes[id].pen),
+    pen: (id, thick) =>
+      style === 'drawn' && !own.has(id) ? Math.max(shapes[id].pen, (id === whole ? 0.014 : 0.066) * thick) : shapes[id].pen,
     whole: { id: whole, looks: Array.from({ length: sets }, (_, i) => number((i + start) % sets, ground, 0)) },
     // drawings made of this art form's shapes, which are not found in it: see compose.mjs
     deep: data.deep,
-    also: (data.also || []).map(id => ({ id, looks: Array.from({ length: sets }, (_, i) => number((i + start) % sets, ground, 0)) })),
+    also: (data.also || []).map(id => ({
+      id,
+      looks: Array.from({ length: sets }, (_, i) => number((i + start) % sets, ground, 0)),
+    })),
   };
 }

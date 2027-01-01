@@ -2,7 +2,8 @@
 //     node stills.mjs thumbs           the small pictures of the gallery -> data/thumbs.json
 //     node stills.mjs sheet            every art form in every style      -> images/styles.jpg
 //     node stills.mjs dive             three dives, each in twelve steps  -> images/dive-*.jpg
-//     node stills.mjs share            the picture for link previews and the icon for phones  -> public/
+//     node stills.mjs icon             the icon for phones  -> public/
+// The picture for link previews shows the front page: node landing/own.mjs
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { launch, sharp } from './tools.mjs';
@@ -137,23 +138,8 @@ if (what === 'dive') {
       .toFile(fileURLToPath(new URL(`images/dive-${id}.jpg`, import.meta.url)));
   }
 }
-if (what === 'share') {
-  const gap = 8,
-    big = 630,
-    [w, h] = [(1200 - big - 2 * gap) / 2, (big - gap) / 2],
-    at = (x, y) => ({ left: big + gap + x * (w + gap), top: y * (h + gap) }),
-    tiles = [
-      { input: await still('madhubani', 'painted', 0, big, big, { room: 1 }), left: 0, top: 0 },
-      { input: await still('gond', 'painted', 0, w, h, { room: 0.98 }), ...at(0, 0) },
-      { input: await still('doorway', 'carved', 0, w, h, { room: 1.04 }), ...at(1, 0) },
-      { input: await still('gopuram', 'carved', 0, w, h, { room: 1 }), ...at(0, 1) },
-      { input: await still('stepwell', 'carved', 0, w, h, { room: 1.08 }), ...at(1, 1) },
-    ],
-    file = name => fileURLToPath(new URL(name, new URL('public/', import.meta.url)));
-  await sharp({ create: { width: 1200, height: big, channels: 3, background: '#1c1524' } })
-    .composite(tiles)
-    .jpeg({ quality: 84, mozjpeg: true })
-    .toFile(file('share.jpg'));
+if (what === 'icon') {
+  const file = name => fileURLToPath(new URL('public/' + name, import.meta.url));
   // phones round the corners themselves
   const square = readFileSync(file('favicon.svg'), 'utf8').replace(' rx="14"', '');
   await sharp(Buffer.from(square), { density: 300 }).resize(180, 180).png({ palette: true }).toFile(file('apple-touch-icon.png'));

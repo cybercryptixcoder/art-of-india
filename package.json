@@ -20,7 +20,7 @@
     "atlas:one-file": "node atlas/build.mjs --one-file",
     "compare": "node tests/compare.mjs",
     "stills": "node tools/stills.mjs",
-    "format": "npx prettier@3.3.3 --print-width 130 --single-quote --arrow-parens avoid --write \"src/**/*.js\" \"tests/*.mjs\" \"tools/*.mjs\" \"atlas/*.mjs\" \"atlas/*.js\" build.mjs"
+    "format": "npx prettier@3.3.3 --print-width 130 --single-quote --arrow-parens avoid --write \"src/**/*.js\" \"tests/*.mjs\" \"tools/*.mjs\" \"atlas/*.mjs\" \"atlas/*.js\" \"atlas/landing/*.mjs\" \"mockups/gateways/*.mjs\" build.mjs"
   },
   "devDependencies": {
     "playwright": "^1.48.0",

@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Make your own · {{name}}</title>
+<!--HEAD-->
+<style>
+  /*FONTS*/
+  /*CUT*/
+  :root { color-scheme: light; --ink: #1d1a24; --soft: #6b6575; --hair: #d9d5de; --rose: #d95f82; }
+  @view-transition { navigation: auto; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 400 17px/1.45 Gotu, "Gill Sans", Optima, system-ui, sans-serif; display: grid; grid-template-columns: minmax(0, 1fr) 390px; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { background: none; border: 0; padding: 0; cursor: pointer; }
+  a { color: inherit; text-decoration-color: var(--rose); text-decoration-thickness: 1.5px; text-underline-offset: .32em; }
+  a:hover { text-decoration-thickness: 3px; }
+  :focus-visible { outline: 2px solid var(--rose); outline-offset: 3px; border-radius: 3px; }
+  h1, h2 { margin: 0; font-weight: 400; line-height: 1.15; }
+  h1 { font-size: 38px; margin-top: 10px; }
+  h2 { font-size: 16px; color: var(--soft); margin: 20px 0 6px; }
+
+  .desk { position: relative; display: grid; place-items: center; padding: 34px; min-height: 0; background: #f6f4f8; overflow: hidden; }
+  .sheet { position: relative; box-shadow: 0 1px 3px rgb(29 26 36 / .14), 0 14px 44px rgb(29 26 36 / .13); background: #fff; }
+  .sheet canvas { display: block; width: 100%; height: 100%; transition: opacity .2s; }
+  .sheet.late canvas { opacity: .45; }
+  #view.live { cursor: grab; touch-action: none; }
+  #view.live:active { cursor: grabbing; }
+  #say { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 15px; color: var(--soft); }
+
+  .tools { padding: 26px 34px 40px; overflow-y: auto; }
+  .pick { display: flex; flex-wrap: wrap; gap: 6px 22px; }
+  .pick button { padding: 5px 0; border-bottom: 1.5px solid transparent; }
+  .pick button:hover { border-color: var(--hair); }
+  .pick [aria-checked=true] { border-color: var(--rose); }
+  #kind { font-size: 25px; margin-top: 20px; }
+  textarea { width: 100%; border: 0; border-bottom: 1.5px solid var(--hair); background: none; padding: 4px 0 6px; font-size: 25px; line-height: 1.3; resize: none; outline: none; display: block; }
+  textarea:focus { border-color: var(--rose); }
+  textarea::placeholder { color: #8d8796; }
+  #arts { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+  #arts button { position: relative; aspect-ratio: 1; border-radius: 7px; }
+  #arts button:hover { background: #f6f4f8; }
+  #arts [aria-checked=true] { box-shadow: 0 0 0 1.5px var(--rose); }
+  #arts img { position: absolute; inset: 9%; width: 82%; height: 82%; object-fit: contain; }
+  #named { margin: 8px 0 0; color: var(--soft); font-size: 16px; }
+  .vary { display: flex; flex-wrap: wrap; gap: 10px 22px; }
+  .vary button, .text { text-decoration: underline; text-decoration-color: var(--rose); text-decoration-thickness: 1.5px; text-underline-offset: .32em; }
+  .vary button:hover, .text:hover { text-decoration-thickness: 3px; }
+  input[type=range] { width: 100%; accent-color: var(--ink); margin: 4px 0; }
+  .save { position: sticky; bottom: -40px; display: flex; align-items: center; gap: 22px; margin: 20px 0 -40px; padding: 16px 0 26px; background: linear-gradient(transparent, #fff 14px); pointer-events: none; }
+  .save button { pointer-events: auto; }
+  #save { background: var(--ink); color: #fff; padding: 12px 26px 11px; border-radius: 99px; font-size: 18px; }
+  #save:hover { background: #413a50; }
+  #save:disabled { background: #8d8796; cursor: default; }
+  [hidden] { display: none !important; }
+  @media (max-width: 860px) {
+    html { scroll-padding: calc(44svh + 14px) 0 92px; }
+    body { display: block; height: auto; }
+    .desk { position: sticky; top: 0; height: 44svh; padding: 16px; z-index: 1; }
+    .tools { padding: 20px 22px 60px; overflow: visible; }
+    .save { bottom: 0; margin-bottom: -60px; }
+    h1 { font-size: 32px; }
+    #kind { margin-top: 12px; }
+  }
+</style>
+</head>
+<body>
+<main class="desk"><div class="sheet" id="sheet"><canvas id="view" role="img" aria-label="What you are making"></canvas></div><div id="say" role="status"></div></main>
+<div class="tools">
+  <a href="./">{{name}}</a>
+  <h1>Make your own</h1>
+  <div class="pick" id="kind" role="radiogroup" aria-label="What to make"><button role="radio" data-v="words">Words</button><button role="radio" data-v="pattern">Pattern</button><button role="radio" data-v="picture">Picture</button></div>
+
+  <div data-for="words">
+    <h2><label for="text">Your words, in any language</label></h2>
+    <textarea id="text" rows="2" maxlength="60" spellcheck="false" placeholder="You are invited"></textarea>
+  </div>
+  <div data-for="picture"><p class="soft" id="hint">Drag to move. Scroll or pinch to zoom, as far in as you like.</p></div>
+
+  <div data-for="words"><h2>Letters</h2><div class="pick" id="letters" role="radiogroup" aria-label="Letters"><button role="radio" data-v="cloth">Cut from cloth</button><button role="radio" data-v="plain">Plain</button></div></div>
+
+  <div data-for="words"><h2>Flowers</h2><div class="pick" id="flowers" role="radiogroup" aria-label="Flowers"><button role="radio" data-v="corners">In the corners</button><button role="radio" data-v="strewn">Strewn</button><button role="radio" data-v="none">None</button></div></div>
+  <h2>Size</h2>
+  <div class="pick" id="format" role="radiogroup" aria-label="Size"><button role="radio" data-v="card">Card</button><button role="radio" data-v="phone">Phone</button><button role="radio" data-v="desktop">Desktop</button><button role="radio" data-v="square">Square</button></div>
+
+  <div data-for="cloth"><h2 id="arts-name">Art form</h2>
+  <div id="arts" role="radiogroup" aria-labelledby="arts-name"><!--ARTS--></div>
+  <p id="named"></p>
+
+  <h2>Look</h2>
+  <div class="vary"><button id="colours">Other colours</button><button id="shapes" data-for="words pattern">Other shapes</button><button id="place" data-for="picture">Somewhere else</button></div></div>
+
+  <div data-for="pattern"><h2>Laid out</h2><div class="pick" id="layout" role="radiogroup" aria-label="Laid out"><button role="radio" data-v="strewn">Strewn</button><button role="radio" data-v="rows">In rows</button></div></div>
+  <div data-for="scale"><h2><label for="scale">Size of the shapes</label></h2><input type="range" id="scale" min="0" max="100" value="45"></div>
+
+  <div class="save"><button id="save">Download</button><button class="text" id="tile" data-for="pattern">One repeat only</button></div>
+</div>
+<!--SCRIPTS-->
+</body>
+</html>

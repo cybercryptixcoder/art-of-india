@@ -39,7 +39,7 @@ none
 none on Cloudflare. The page starts its own background workers in the visitor's browser, from `assets/`.
 
 ## Data
-none. Nothing is stored, on a server or in the browser. The address after `#` holds the art form, the style and the colours.
+none. Nothing is stored, on a server or in the browser. The address after `#` holds the art form, the style and the colours, and on `/make` also the words of the card. Browsers do not send that part to the server.
 
 ## Headers
 `public/_headers` is the baseline of `aw-platform`, not loosened. One rule is added: files in `assets/` may be kept for a year, because their names change with their content.
@@ -47,8 +47,9 @@ none. Nothing is stored, on a server or in the browser. The address after `#` ho
 ## Run locally
 ```sh
 npm start                                     # http://localhost:8080, with the same headers
-npm install && npm test                       # everything, about 20 minutes
-node test.mjs site page phone                 # the page and its buttons, about 2 minutes
+npm install && npm test                       # everything, about 25 minutes
+node test.mjs front make                      # the front page and /make, about 5 minutes
+node test.mjs site page phone                 # the live view and its buttons, about 2 minutes
 npx playwright install webkit firefox         # then BROWSER=webkit (the engine of Safari) or BROWSER=firefox
 npm run one-file                              # one-file/index.html: everything in one file, for hosts that take only one
 ```

@@ -16,6 +16,6 @@
 
 The clean repo [cybercryptixcoder/endless](https://github.com/cybercryptixcoder/endless) gives exactly the same files, with the build command `npm run build`. The deployment contract asks for a clean repo like that one.
 
-**How to tell that it is the right version:** the page title is "Endless: Indian art you can zoom into for ever", and there are 19 art forms behind the button "All art forms". If the title is "Endless Madhubani", it is the first version, which is not to be deployed.
+**How to tell that it is the right version:** the page title is "Endless: Indian art you can zoom into for ever", the front page is white with flowers in two corners, and `/view` and `/make` are there. If the title is "Endless Madhubani", it is the first version, which is not to be deployed.
 
 Everything else, from headers to what was tested, is in [atlas/docs/SETUP.md](../atlas/docs/SETUP.md).

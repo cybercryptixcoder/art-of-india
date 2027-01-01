@@ -48,7 +48,8 @@ export function world({ shapes, looks, all, relief, pen, whole, also = [], deep 
   for (const id in S)
     for (const k of S[id].kids)
       k.e =
-        relief && Math.min(relief * (k.id === whole.id ? 0.11 : 1) * S[k.id].thick, (DEEPEST * (made.has(id) ? deep : 1)) / k.T.s);
+        relief &&
+        Math.min(relief * (k.id === whole.id ? 0.11 : 1) * S[k.id].thick, (DEEPEST * (made.has(id) ? deep : 1)) / k.T.s);
 
   // Does a shape lead on for ever? A stroke holds nothing, so it does not: nobody should be steered into it.
   for (let again = true; again; ) {

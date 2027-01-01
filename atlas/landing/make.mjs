@@ -27,7 +27,17 @@ let bytes = 0;
 // ---- flowers, leaves, birds: only those that are used, about twice as large as they are shown ----
 const largest = {};
 for (const s of Object.values(SPRAYS)) for (const i of s.items) largest[i.name] = Math.max(largest[i.name] || 0, i.size);
-for (const [name, px] of Object.entries({ elephant: 190, deer: 190, parrot: 170, fish: 150, gold: 130, coral: 190, paisley: 150, carp: 150 })) largest[name] = Math.max(largest[name] || 0, px / 13); // those that drift past
+for (const [name, px] of Object.entries({
+  elephant: 190,
+  deer: 190,
+  parrot: 170,
+  fish: 150,
+  gold: 130,
+  coral: 190,
+  paisley: 150,
+  carp: 150,
+}))
+  largest[name] = Math.max(largest[name] || 0, px / 13); // those that drift past
 for (const [name, size] of Object.entries(largest)) {
   const px = Math.min(440, Math.round(Math.max(110, size * 13))),
     q = await print(name, px, 3);
@@ -100,7 +110,8 @@ const U = 2,
       })
       .join('');
 front.size = [X(EDGE.x1), Y(EDGE.y0)];
-for (const s of STATES) front.states.push({ name: s.name, d: path(s.loops), arts: ARTS.filter(a => PRINTED[a.id].state === s.name).map(a => a.id) });
+for (const s of STATES)
+  front.states.push({ name: s.name, d: path(s.loops), arts: ARTS.filter(a => PRINTED[a.id].state === s.name).map(a => a.id) });
 for (const id in PRINTED) {
   const q = await cloth(id, 0.5);
   bytes += await save('cloth-' + id, q.png, 82);

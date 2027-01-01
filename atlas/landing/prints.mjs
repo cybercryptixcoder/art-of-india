@@ -50,7 +50,15 @@ export async function print(name, px, small = 3) {
     w = 2 * Math.max(...out.map(p => Math.abs(p[0]))) + pen + 0.6,
     h = 2 * Math.max(...out.map(p => Math.abs(p[1]))) + pen + 0.6;
   s.put(root, kind, 0, 0, k, a, s.look(fill, turn));
-  const png = await paint(s.data, { root, style, box: { x: 0, y: 0, w, h }, k: px / Math.max(w, h), keep: [out], pen: pen * 0.96, small });
+  const png = await paint(s.data, {
+    root,
+    style,
+    box: { x: 0, y: 0, w, h },
+    k: px / Math.max(w, h),
+    keep: [out],
+    pen: pen * 0.96,
+    small,
+  });
   return { png, w: Math.round((w * px) / Math.max(w, h)), h: Math.round((h * px) / Math.max(w, h)) };
 }
 export { sharp };

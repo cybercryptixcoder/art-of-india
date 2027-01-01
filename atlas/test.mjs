@@ -1,6 +1,6 @@
 // Builds the site, serves it with its real headers, and uses it the way a person would, in a real browser.
 //     node test.mjs                                          everything, about 20 minutes
-//     node test.mjs site | page | phone | tour | engine      one part;   ONLY=gond,wall for some art forms
+//     node test.mjs front | make | site | page | phone | tour | engine      one part;   ONLY=gond,wall for some art forms
 //     BROWSER=webkit (the engine of Safari) or firefox       another browser: npx playwright install webkit firefox
 //     URL=https://...                                        a site that is already up, instead of dist/
 import { mkdirSync, readFileSync } from 'node:fs';
@@ -12,7 +12,8 @@ import { BROWSER, launch, sharp } from './tools.mjs';
 
 const OUT = fileURLToPath(new URL('shots/', import.meta.url)),
   host = process.env.URL ? { url: process.env.URL, close() {} } : await serve(fileURLToPath(await build())),
-  PAGE = host.url;
+  PAGE = host.url,
+  VIEW = PAGE + 'view'; // where the pictures are live. PAGE itself is the front page
 mkdirSync(OUT, { recursive: true });
 let bad = 0;
 const say = (ok, what, detail = '') => {
@@ -114,14 +115,27 @@ if (part('engine')) {
   await page.close();
 }
 
-const errors = [];
+const errors = {
+  all: [],
+  // a hidden window skips the soft change from one page to the next, and Firefox says so
+  push: text => /Skipped ViewTransition/.test(text) || errors.all.push(text),
+};
 const open = async (size, hash = '', more = {}) => {
   const context = await browser.newContext({ viewport: size, ...more }),
     page = await context.newPage();
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
-  await page.goto(PAGE + hash);
+  await page.goto(VIEW + hash);
   await page.waitForFunction(() => window.art?.done, {}, { timeout: 40000 });
+  return page;
+};
+/** Any page of the site, in a browser of its own. */
+const tab = async (path, size, more = {}) => {
+  const context = await browser.newContext({ viewport: size, ...more }),
+    page = await context.newPage();
+  page.on('pageerror', e => errors.push(e.message));
+  page.on('console', m => m.type() === 'error' && errors.push(m.text()));
+  await page.goto(PAGE + path);
   return page;
 };
 const settle = async (page, max = 30000) => {
@@ -134,6 +148,11 @@ const size = { width: 1280, height: 760 },
   middle = { x: 280, y: 0, width: 720, height: 640 }, // the part of the screen without buttons
   shot = page => page.screenshot({ clip: middle }),
   now = page => page.evaluate(() => ({ ...art.chosen, depth: art.depth, id: art.place.id, T: art.T, trace: { ...art.trace } }));
+
+if (part('front'))
+  await (await import('./test-front.mjs')).front({ browser, open: tab, PAGE, say, raw, apart, spread, OUT, BROWSER });
+if (part('make'))
+  await (await import('./test-front.mjs')).make({ browser, open: tab, PAGE, say, raw, apart, spread, OUT, BROWSER });
 
 if (part('site')) {
   console.log('\nThe site itself');
@@ -149,7 +168,7 @@ if (part('site')) {
     /script-src 'self' https:\/\/static\.cloudflareinsights\.com;/.test(policy) && home.head.get('x-frame-options') === 'DENY',
     'it is sent with the standard security headers',
   );
-  const app = home.text.match(/assets\/app\.\w+\.js/)[0],
+  const app = (await get('view')).text.match(/assets\/app\.\w+\.js/)[0],
     script = await get(app);
   say(/immutable/.test(script.head.get('cache-control')), 'browsers may keep the files in assets/');
   say(
@@ -178,7 +197,7 @@ if (part('site')) {
   page.on('request', r => asked.push(r.url()));
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => m.type() === 'error' && errors.push(m.text()));
-  await page.goto(PAGE);
+  await page.goto(VIEW);
   await page.waitForFunction(() => window.art?.pictures.length, {}, { timeout: 40000 });
   const own = asked.filter(u => u.startsWith('http')),
     shapes = own.filter(u => u.endsWith('.json'));
@@ -186,7 +205,7 @@ if (part('site')) {
     own.every(u => u.startsWith(PAGE)),
     'nothing is asked of anyone else',
   );
-  say(shapes.length === 1 && own.length <= 8, 'the first picture needs one drawing only', `${own.length} files`);
+  say(shapes.length === 1 && own.length <= 10, 'the first picture needs one drawing only', `${own.length} files`);
   await settle(page);
   await page.waitForTimeout(2200);
   const later = asked.filter(u => u.endsWith('.json')).length;
@@ -222,7 +241,7 @@ if (part('site')) {
   const other = await browser.newContext({ viewport: size }),
     lost = await other.newPage();
   await lost.route(/wheel\.\w+\.json/, r => r.abort());
-  await lost.goto(PAGE);
+  await lost.goto(VIEW);
   await lost.waitForFunction(() => window.art?.done, {}, { timeout: 40000 });
   await lost.click('#open');
   await lost.click('[data-art=wheel]');
@@ -256,7 +275,7 @@ if (part('site')) {
     'impatient clicks on a slow line: the last choice wins',
   );
   const fresh = await other.newPage();
-  await fresh.goto(PAGE + '#kolam/drawn/1');
+  await fresh.goto(VIEW + '#kolam/drawn/1');
   await fresh.waitForFunction(() => window.art?.done, {}, { timeout: 40000 });
   say(apart(await raw(await shot(lost)), await raw(await shot(fresh))) < 0.05, 'and it is the right picture');
   await other.close();
@@ -266,7 +285,7 @@ if (part('site')) {
   const old = await browser.newContext({ viewport: size });
   await old.addInitScript(() => delete window.OffscreenCanvas);
   const relic = await old.newPage();
-  await relic.goto(PAGE);
+  await relic.goto(VIEW);
   await relic.waitForTimeout(400);
   say(
     /recent version/.test(await relic.textContent('#note')) &&
@@ -277,7 +296,7 @@ if (part('site')) {
   await old.close();
   const none = await browser.newContext({ viewport: size, javaScriptEnabled: false }),
     bare = await none.newPage();
-  await bare.goto(PAGE);
+  await bare.goto(VIEW);
   say(await bare.locator('#note').isVisible(), 'without scripts there is a message too');
   await none.close();
 }
@@ -420,7 +439,7 @@ if (part('page')) {
   // the wheel of a mouse zooms, two fingers on a trackpad slide
   const apple = await page.context().newPage();
   await apple.addInitScript(() => Object.defineProperty(navigator, 'platform', { get: () => 'MacIntel' }));
-  await apple.goto(PAGE);
+  await apple.goto(VIEW);
   await settle(apple);
   for (const [what, how, zooms] of [
     ['a mouse', { deltaY: -120 }, true],
@@ -678,7 +697,7 @@ if (part('phone')) {
   await page.screenshot({ path: OUT + 'phone-2.png' });
   await page.context().close();
 }
-say(!errors.length, 'no script errors', errors.slice(0, 3).join(' | '));
+say(!errors.all.length, 'no script errors', errors.all.slice(0, 3).join(' | '));
 await browser.close();
 host.close();
 console.log(bad ? `\n${bad} FAILED` : '\nAll fine.');

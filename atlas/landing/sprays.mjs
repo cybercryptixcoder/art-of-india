@@ -34,17 +34,36 @@ export function spray({ h, stems, things }) {
         size = s.size * (1 - 0.45 * u),
         a = dir + side * (s.lean ?? 0.85);
       // a leaf stands on the stem with its foot; its own picture points up
-      items.push({ name: s.leaves[i % s.leaves.length], x: x + Math.cos(a) * size * 0.53, y: y + Math.sin(a) * size * 0.53, size, a: a + Math.PI / 2, at: at(u), z: s.z ?? 0.3, foot: true });
+      items.push({
+        name: s.leaves[i % s.leaves.length],
+        x: x + Math.cos(a) * size * 0.53,
+        y: y + Math.sin(a) * size * 0.53,
+        size,
+        a: a + Math.PI / 2,
+        at: at(u),
+        z: s.z ?? 0.3,
+        foot: true,
+      });
       side = -side;
       i++;
     }
     if (s.tip) {
       const [x, y, dir] = way.at(way.length, 1),
         [name, size, turn = 0] = s.tip;
-      items.push({ name, x: x + Math.cos(dir) * size * 0.45, y: y + Math.sin(dir) * size * 0.45, size, a: dir + Math.PI / 2 + turn, at: at(0.96), z: s.z ?? 0.3, foot: true });
+      items.push({
+        name,
+        x: x + Math.cos(dir) * size * 0.45,
+        y: y + Math.sin(dir) * size * 0.45,
+        size,
+        a: dir + Math.PI / 2 + turn,
+        at: at(0.96),
+        z: s.z ?? 0.3,
+        foot: true,
+      });
     }
   }
-  for (const [name, x, y, size, a = 0, at = 0.3, z = 0.6] of things) items.push({ name, x, y, size, a: (a * Math.PI) / 180, at, z });
+  for (const [name, x, y, size, a = 0, at = 0.3, z = 0.6] of things)
+    items.push({ name, x, y, size, a: (a * Math.PI) / 180, at, z });
   return { h, lines, items };
 }
 const deg = a => r1((a * 180) / Math.PI);
@@ -65,10 +84,68 @@ export const SPRAYS = {
   first: spray({
     h: 100,
     stems: [
-      { p: [[14, 16], [30, 14], [54, 8], [86, 12]], at: 0.05, for: 0.6, leaves: ['olive', 'forest'], size: 12, every: 7.4, from: 0.2, tip: ['bud', 9] },
-      { p: [[15, 16], [13, 32], [8, 58], [13, 90]], at: 0, for: 0.6, leaves: ['forest', 'olive'], size: 12, every: 7.4, from: 0.2, side: -1, tip: ['bud', 8] },
-      { p: [[20, 18], [38, 30], [56, 31], [66, 42]], at: 0.15, for: 0.5, leaves: ['teal'], size: 9, every: 7, from: 0.46, tip: ['rose', 8] },
-      { p: [[18, 22], [28, 42], [26, 60], [36, 70]], at: 0.2, for: 0.5, leaves: ['teal'], size: 8.5, every: 7, from: 0.5, side: -1, tip: ['marigold', 7] },
+      {
+        p: [
+          [14, 16],
+          [30, 14],
+          [54, 8],
+          [86, 12],
+        ],
+        at: 0.05,
+        for: 0.6,
+        leaves: ['olive', 'forest'],
+        size: 12,
+        every: 7.4,
+        from: 0.2,
+        tip: ['bud', 9],
+      },
+      {
+        p: [
+          [15, 16],
+          [13, 32],
+          [8, 58],
+          [13, 90],
+        ],
+        at: 0,
+        for: 0.6,
+        leaves: ['forest', 'olive'],
+        size: 12,
+        every: 7.4,
+        from: 0.2,
+        side: -1,
+        tip: ['bud', 8],
+      },
+      {
+        p: [
+          [20, 18],
+          [38, 30],
+          [56, 31],
+          [66, 42],
+        ],
+        at: 0.15,
+        for: 0.5,
+        leaves: ['teal'],
+        size: 9,
+        every: 7,
+        from: 0.46,
+        tip: ['rose', 8],
+      },
+      {
+        p: [
+          [18, 22],
+          [28, 42],
+          [26, 60],
+          [36, 70],
+        ],
+        at: 0.2,
+        for: 0.5,
+        leaves: ['teal'],
+        size: 8.5,
+        every: 7,
+        from: 0.5,
+        side: -1,
+        tip: ['marigold', 7],
+      },
     ],
     things: [
       ['plum', 40, 6, 15, 64, 0.34, 0.45],
@@ -84,10 +161,68 @@ export const SPRAYS = {
   second: spray({
     h: 100,
     stems: [
-      { p: [[86, 84], [70, 86], [46, 93], [12, 87]], at: 0.05, for: 0.6, leaves: ['forest', 'olive'], size: 12, every: 7.4, from: 0.2, tip: ['bud', 9] },
-      { p: [[86, 84], [87, 68], [93, 42], [87, 8]], at: 0, for: 0.6, leaves: ['olive', 'forest'], size: 12, every: 7.4, from: 0.2, side: -1, tip: ['bud', 8] },
-      { p: [[82, 80], [64, 68], [46, 68], [34, 56]], at: 0.15, for: 0.5, leaves: ['indigo'], size: 9, every: 7, from: 0.46, tip: ['marigold', 8] },
-      { p: [[84, 78], [72, 56], [75, 40], [65, 29]], at: 0.2, for: 0.5, leaves: ['indigo'], size: 8.5, every: 7, from: 0.5, side: -1, tip: ['rose', 7] },
+      {
+        p: [
+          [86, 84],
+          [70, 86],
+          [46, 93],
+          [12, 87],
+        ],
+        at: 0.05,
+        for: 0.6,
+        leaves: ['forest', 'olive'],
+        size: 12,
+        every: 7.4,
+        from: 0.2,
+        tip: ['bud', 9],
+      },
+      {
+        p: [
+          [86, 84],
+          [87, 68],
+          [93, 42],
+          [87, 8],
+        ],
+        at: 0,
+        for: 0.6,
+        leaves: ['olive', 'forest'],
+        size: 12,
+        every: 7.4,
+        from: 0.2,
+        side: -1,
+        tip: ['bud', 8],
+      },
+      {
+        p: [
+          [82, 80],
+          [64, 68],
+          [46, 68],
+          [34, 56],
+        ],
+        at: 0.15,
+        for: 0.5,
+        leaves: ['indigo'],
+        size: 9,
+        every: 7,
+        from: 0.46,
+        tip: ['marigold', 8],
+      },
+      {
+        p: [
+          [84, 78],
+          [72, 56],
+          [75, 40],
+          [65, 29],
+        ],
+        at: 0.2,
+        for: 0.5,
+        leaves: ['indigo'],
+        size: 8.5,
+        every: 7,
+        from: 0.5,
+        side: -1,
+        tip: ['rose', 7],
+      },
     ],
     things: [
       ['ember', 60, 95, 15, 244, 0.34, 0.45],

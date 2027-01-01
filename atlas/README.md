@@ -1,4 +1,4 @@
-![Endless, showing a Madhubani peacock whose feathers each hold the whole peacock](images/screenshot.jpg)
+![The front page of Endless: white, with flowers, leaves and birds from Indian art forms in two corners](images/screenshot.jpg)
 
 # Endless
 
@@ -10,10 +10,14 @@ Indian art you can zoom into for ever. Nineteen art forms, from Madhubani and Wa
 
 ## What it does
 
+- **A front page like an invitation.** White paper, one light typeface, and flowers from the art forms in the corners. Scrolling goes into a peacock, and into its feather, and finds the same peacock again. Then a map of India: each state is printed with the art made there, and resting on it tells you what that is. Then all nineteen, each in its own outline. Rest on one and it falls into itself. Click and it opens.
 - **Nineteen art forms.** Painted: Madhubani, Gond, Warli, Pattachitra, Pichwai and the painted arches of Jaipur. Cloth, floor and clay: Kalamkari, Ajrakh, Kolam and Lippan. Carved in stone: a temple tower, a temple wall, a marble ceiling, the sun wheel, a doorway, a gopuram, a palace front, a stone window and a stepwell.
 - **Three styles.** The same drawing painted, carved in relief, or drawn in lines only. Changing the style or the colours keeps your exact place, however deep you are.
 - **A real zoom.** Nothing is swapped or faded in. Every picture is painted from its shapes, for the size it is shown at.
 - **Dive.** Press it, or the space bar, and fall.
+- **Make your own.** Write a card in your own words, in any script, plain or with letters cut from the cloth of an art form. Print a pattern, as a whole sheet or as one repeat whose edges join. Or take a picture from any place, at any depth. Download it as a PNG, for a card, a phone, a desktop or a square. The address remembers what you made.
+
+In the live view:
 
 | | Mouse or finger | Key |
 |---|---|---|
@@ -23,9 +27,9 @@ Indian art you can zoom into for ever. Nineteen art forms, from Madhubani and Wa
 | Another art form | All art forms, or the arrows beside it | `[` `]`, G for all |
 | Style | Painted, Carved, Drawn | 1, 2, 3 |
 | Colours | the two dots | C |
-| Back to the start | the little house | H |
+| Back to the start | the four corners | H |
 
-There are no accounts and no cookies. Visits are counted with Cloudflare's cookieless analytics, and nothing else is sent anywhere.
+There are no accounts and no cookies. What you write on a card stays in your browser. Visits are counted with Cloudflare's cookieless analytics, and nothing else is sent anywhere.
 
 ![Every art form, painted, carved and drawn](images/styles.jpg)
 
@@ -45,10 +49,10 @@ You need [Node.js](https://nodejs.org) 20 or newer.
 
 ```sh
 npm start            # builds into dist/ and serves it at http://localhost:8080
-npm install && npm test   # about 20 minutes, in a real browser
+npm install && npm test   # about 25 minutes, in a real browser
 ```
 
-The site has no dependencies. `npm install` is only needed for the tests.
+The site has no dependencies. `npm install` is only needed for the tests and for drawing the pictures anew.
 
 [Setup and deployment](docs/SETUP.md) · [Licence](LICENSE): all rights reserved · [Third-party notices](THIRD-PARTY-NOTICES.md)
 

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ARTS, GROUPS } from './arts.mjs';
+import { OWN } from './landing/examples.mjs';
 import { SPRAYS, markup } from './landing/sprays.mjs';
 
 export const SITE = JSON.parse(readFileSync(new URL('site.json', import.meta.url), 'utf8')); // its name, title and address
@@ -24,6 +25,10 @@ export const engine =
   part('world.mjs', 'world') +
   part('paint.mjs', 'painter') +
   part('travel.mjs', 'traveller, pick');
+
+/** What makes new drawings out of the shapes, as text. */
+const loom =
+  part('compose.mjs', 'sheet, region, field, along, floor, row, frieze, weave') + part('landing/cloths.mjs', 'PRINTED');
 
 /**
  * The data of one drawing, from data/. It is laid out anew when its drawing has changed, which takes up to twenty seconds.
@@ -51,7 +56,7 @@ const COUNT = { 19: 'nineteen', 20: 'twenty', 21: 'twenty-one', 22: 'twenty-two'
   ABOUT = `Zoom for ever through ${COUNT} Indian art forms, from Madhubani and Warli painting to the carved wheel of Konark. Every picture holds itself, again and again.`;
 /** For link previews, search engines and browser tabs. */
 const head = `<meta name="description" content="${ABOUT}">
-<meta name="theme-color" content="#2a2233">
+<meta name="theme-color" content="#ffffff">
 <link rel="canonical" href="${SITE.url}/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -63,7 +68,7 @@ const head = `<meta name="description" content="${ABOUT}">
 <meta property="og:image" content="${SITE.url}/share.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="A peacock filled with smaller peacocks, and beside it a deer, a carved doorway, a temple tower and a stepwell">
+<meta property="og:image:alt" content="Endless, on white paper, with flowers, leaves and birds from Indian art forms in two corners">
 <meta name="twitter:card" content="summary_large_image">`;
 
 /** The script of the page. host = where it finds its workers and the shapes. */
@@ -86,7 +91,8 @@ ${read('page.js')}
 `;
 
 // ---- the front page ----
-const word = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n),
+const word = n =>
+    ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n),
   up = text => text[0].toUpperCase() + text.slice(1);
 /** What drifts past the peacock: a print, how wide (in pixels), where across (%), when (0 to 1), how near, how it is turned. */
 const DRIFT = [
@@ -114,7 +120,14 @@ function frontPage({ asset, page, list, worker, files }) {
     arts = Object.fromEntries(
       list.map(a => [
         a.id,
-        { name: a.name, place: a.place, holds: a.holds, whole: pic('whole-' + a.id), cloth: pic('cloth-' + a.id), it: front.wholes[a.id] },
+        {
+          name: a.name,
+          place: a.place,
+          holds: a.holds,
+          whole: pic('whole-' + a.id),
+          cloth: pic('cloth-' + a.id),
+          it: front.wholes[a.id],
+        },
       ]),
     ),
     map =
@@ -135,8 +148,6 @@ function frontPage({ asset, page, list, worker, files }) {
       })
       .join('\n'),
     peacock = front.wholes.madhubani,
-    type = `@font-face { font-family: Gotu; src: url(${asset('gotu', 'woff2', readFileSync(here('landing/type/gotu-latin.woff2')))}) format("woff2"); font-display: swap; }
-  @font-face { font-family: Gotu; src: url(${asset('gotu-hindi', 'woff2', readFileSync(here('landing/type/gotu-anant.woff2')))}) format("woff2"); font-display: swap; unicode-range: U+0900-097F; }`,
     script = `(() => {
 const ARTS = ${JSON.stringify(arts)},
   MAP = { text: ${JSON.stringify(`${up(COUNT)} art forms, from ${word(homes.length)} states.`)}, states: ${JSON.stringify(Object.fromEntries(homes.map(s => [s.name, s.arts])))} },
@@ -150,7 +161,7 @@ ${read('lens.js')}
 ${read('front.js')}
 })();
 `;
-  return page('front.html', type)
+  return page('front.html')
     .replace('<!--FIRST-->', () => spray('first', 'tl', true))
     .replace('<!--SECOND-->', () => spray('second', 'br', true))
     .replace('<!--DRIFT-->', () =>
@@ -160,10 +171,59 @@ ${read('front.js')}
       ).join(''),
     )
     .replace('<!--LENS-SHAPE-->', `${peacock.w}/${peacock.h}`)
-    .replace('<!--LENS-->', () => `<img alt="A peacock whose feathers are peacocks" src="${arts.madhubani.whole}" width="${peacock.w}" height="${peacock.h}"><canvas id="deep" aria-hidden="true"></canvas>`)
+    .replace(
+      '<!--LENS-->',
+      () =>
+        `<img alt="A peacock whose feathers are peacocks" src="${arts.madhubani.whole}" width="${peacock.w}" height="${peacock.h}"><canvas id="deep" aria-hidden="true"></canvas>`,
+    )
     .replace('<!--MAP-->', () => map)
     .replace('<!--WALL-->', () => wall)
+    .replace('<!--OWN-->', () =>
+      Object.entries(OWN)
+        .map(([name, { hash, says }], i) => {
+          const file = here(`landing/own/${name}.webp`);
+          return existsSync(file) ? `<a href="make#${hash.replaceAll('&', '&amp;')}" style="--r:${[-5, 0, 4.5][i]}deg"><img alt="${says}" src="${asset('own-' + name, 'webp', readFileSync(file))}" loading="lazy" width="${i === 1 ? 750 : 645}" height="${i === 1 ? 1050 : 1398}"></a>` : ''; // prettier-ignore
+        })
+        .join(''),
+    )
     .replace('<!--SCRIPTS-->', () => `<script src="${asset('front', 'js', script)}" defer></script>`);
+}
+
+/** The page where you make your own. */
+function makePage({ asset, page, list, files }) {
+  const front = JSON.parse(read('landing/front.json')),
+    pic = name => asset(name, 'webp', readFileSync(here(`landing/pictures/${name}.webp`))),
+    used = new Set([...Object.values(SPRAYS).flatMap(s => s.items.map(i => i.name)), 'marigold', 'rose', 'lotus', 'olive', 'aster', 'bud', 'teal', 'saffron', 'forest', 'poppy', 'indigo', 'plum']), // prettier-ignore
+    prints = Object.fromEntries([...used].map(n => [n, { src: pic('print-' + n), size: front.prints[n] }])),
+    cut = (file, range, family = 'Baloo 2') => `@font-face { font-family: "${family}";${family === 'Gotu' ? '' : ' font-weight: 400 800;'} src: url(${'/' + asset(file, 'woff2', readFileSync(here(`landing/type/${file}.woff2`)))}) format("woff2"); font-display: block;${range} }`, // prettier-ignore
+    buttons = list.map(a => `<button role="radio" data-v="${a.id}" aria-label="${a.name}" title="${a.name}"><img alt="" src="${pic('whole-' + a.id)}" loading="lazy"></button>`).join(''), // prettier-ignore
+    script = `${engine}(() => {
+const ARTS = ${JSON.stringify(list.map(({ id, name, place, style }) => ({ id, name, place, style })))},
+  PRINTS = ${JSON.stringify(prints)},
+  SPRAYS = ${JSON.stringify(SPRAYS)},
+  HOST = {
+    worker: new URL(${JSON.stringify(asset('make-worker', 'js', engine + loom + 'const { lightness } = (() => {\n' + plain('styles.mjs') + '\nreturn { lightness };\n})();\n' + read('make-worker.js')))}, document.baseURI).href,
+    shapes: async id => {
+      const answer = await fetch(${JSON.stringify(files)}[id]);
+      if (!answer.ok) throw Error('HTTP ' + answer.status);
+      return answer.text();
+    },
+  };
+${read('make.js')}
+})();
+`;
+  return page('make.html')
+    .replace(
+      '/*CUT*/',
+      () =>
+        cut('baloo-latin', ' unicode-range: U+0000-00FF, U+2000-206F, U+20B9;') +
+        '\n  ' +
+        cut('baloo-devanagari', ' unicode-range: U+0900-097F, U+200C-200D, U+A8E0-A8FF;') +
+        '\n  ' +
+        cut('gotu-devanagari', ' unicode-range: U+0900-097F, U+200C-200D, U+A8E0-A8FF;', 'Gotu'),
+    )
+    .replace('<!--ARTS-->', () => buttons)
+    .replace('<!--SCRIPTS-->', () => `<script src="${asset('make', 'js', script)}" defer></script>`);
 }
 
 export async function build(oneFile = false) {
@@ -190,13 +250,19 @@ export async function build(oneFile = false) {
     });
     if (!oneFile) files[a.id] = asset(a.id, 'json', texts[a.id]);
   }
-  const worker = engine + read('worker.js'),
+  const face = (file, more = '') => {
+      const body = readFileSync(here(`landing/type/${file}.woff2`));
+      return `@font-face { font-family: Gotu; src: url(/${asset(file, 'woff2', body)}) format("woff2"); font-display: swap;${more} }`;
+    },
+    type = oneFile ? '' : face('gotu-latin') + '\n  ' + face('gotu-anant', ' unicode-range: U+0900-097F;'), // one file takes what the device has
+    worker = engine + read('worker.js'),
     fill = (file, head) =>
       read(file)
         .replaceAll('{{name}}', SITE.name)
         .replaceAll('{{title}}', SITE.title)
         .replaceAll('{{count}}', up(COUNT))
         .replaceAll('{{count-low}}', COUNT)
+        .replace('/*FONTS*/', () => type)
         .replace('<!--HEAD-->', () => head),
     page = (head, scripts) => fill('page.html', head).replace('<!--SCRIPTS-->', () => scripts);
   if (oneFile) {
@@ -213,7 +279,7 @@ export async function build(oneFile = false) {
         Object.entries(texts)
           .map(([id, text]) => `<script type="application/json" id="art-${id}">${text}</script>\n`)
           .join('') + `<script id="worker" type="text/plain">${worker}</script>\n<script>\n${script(host, list)}</script>`,
-      ),
+      ).replace(/<a href="\.\/" id="front">.*?<\/a>/, ''), // there is no front page to go back to
     );
   } else {
     cpSync(here('public/'), out, { recursive: true });
@@ -226,12 +292,13 @@ export async function build(oneFile = false) {
         return answer.text();
       },
     }`;
-    writeFileSync(new URL('view.html', out), page(head, `<script src="${asset('app', 'js', script(host, list))}" defer></script>`));
     writeFileSync(
-      new URL('index.html', out),
-      frontPage({ asset, list, worker: crew, files, page: (file, type) => fill(file, head).replace('/*FONTS*/', () => type) }),
+      new URL('view.html', out),
+      page(head, `<script src="${asset('app', 'js', script(host, list))}" defer></script>`),
     );
-    writeFileSync(new URL('404.html', out), read('404.html').replaceAll('{{name}}', SITE.name));
+    writeFileSync(new URL('index.html', out), frontPage({ asset, list, worker: crew, files, page: file => fill(file, head) }));
+    writeFileSync(new URL('make.html', out), makePage({ asset, list, files, page: file => fill(file, head) }));
+    writeFileSync(new URL('404.html', out), fill('404.html', ''));
   }
   return out;
 }

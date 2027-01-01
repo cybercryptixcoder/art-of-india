@@ -1,8 +1,8 @@
 # Handoff
 
-*As of 31 December 2026. Keep this page current: whoever stops working updates it.*
+*As of 1 January 2027. Keep this page current: whoever stops working updates it.*
 
-> **Start with [`atlas/`](atlas/README.md).** It is the current version, and its name is **Endless**: one page with nineteen art forms, each an endless fractal, in three styles. The first version, in `src/`, is described further down.
+> **Start with [`atlas/`](atlas/README.md).** It is the current version, and its name is **Endless**: a front page, a live view with nineteen art forms, each an endless fractal in three styles, and a page to make your own. The first version, in `src/`, is described further down.
 >
 > **Live at https://endless.apparentlyworks.com since 31 December 2026, deployed from this repo** (Cloudflare Pages project `endless`, `node build.mjs`, `dist`). A push to `main` here is the live deploy. The clean copy [cybercryptixcoder/endless](https://github.com/cybercryptixcoder/endless) builds the same files and is kept in step, but is not connected to Cloudflare: the owner chose this repo, knowing it bends the contract's clean-repo rule (D6). Settings: [docs/SETUP.md](docs/SETUP.md).
 >
@@ -21,9 +21,12 @@ The owner judged the first version not to be a real fractal: it fills space with
 | [mockups/filled](mockups/filled/README.md) | A fuller peacock, and strict rules for level 1. Read them before drawing anything |
 | [mockups/ten](mockups/ten/README.md) | Ten art forms |
 | [mockups/carved](mockups/carved/README.md) | Eight temples and palaces, with depth |
-| **[atlas](atlas/README.md)** | **All of them on one page: the site called Endless** |
+| **[atlas](atlas/README.md)** | **All of them on one site, called Endless** |
+| [mockups/gateways](mockups/gateways/README.md) | The first try at a front page, 1 January. Rejected: the art was the whole page |
 
 **Rules he set:** one rule without exceptions; everything decided in the drawing of level 1; whole shapes only, patterns only, one layer; a real zoom. **Dropped by him on 30 December:** that a drawing must be one unbroken line.
+
+**How the site should look, in his words (1 January):** clean, white, minimal text; "the artwork needs to sort of accent the minimalism. It shouldn't be the entire site"; like "a really beautiful white postcard or an invitation", with "some colorful flowers on the sides, in the corners", "a pleasure to look at. It shouldn't sore the eyes." He found letters decorated with art ugly as a wordmark. Keep to this on every page.
 
 **`atlas/` is a complete repo of its own.** It builds without the rest of this one, because the drawings are kept as data in `atlas/data/`. The deployment contract (private repo `aw-platform`) asks for a clean public repo with only what ships. That is `cybercryptixcoder/endless`, a copy of `atlas/`. Make changes in `atlas/`, run `npm run build`, and copy them over with the command in [atlas/docs/SETUP.md](atlas/docs/SETUP.md).
 
@@ -31,7 +34,9 @@ The owner judged the first version not to be a real fractal: it fills space with
 
 **After it is live, not decided yet. Ask him:**
 - Looking at it on a real iPhone, and in Safari on a real Mac. The engines of Safari and Firefox have been tested here, real devices have not.
-- Links that remember the exact place, and saving a picture as a wallpaper.
+- Links in the live view that remember the exact place. (Saving pictures as wallpapers is done, on `/make`.)
+- The typeface of the poster he likes, *The Ramayana typeface*. It is sold by the Typecraft Initiative, and its page says nothing about use on websites. If he buys it and they allow that, it could be a choice for words on `/make`. Until then it must not be used, copied or traced.
+- States without an art form are white on the map. New ones are the best reason to draw more: Bengal, Assam, Kerala and Punjab are empty.
 - More art forms. [How](atlas/docs/HOW-IT-WORKS.md#adding-an-art-form).
 
 ## The first version: where things stand
