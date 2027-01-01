@@ -1215,7 +1215,13 @@ async function letters(W, H, flowers) {
   await document.fonts.load(FACE, text);
   c.font = FACE;
   const plain = state.letters === 'plain',
-    room = [W * (plain ? 0.68 : 0.84), H * (flowers === 'corners' ? (plain ? 0.3 : W > H ? 0.42 : 0.4) : plain ? 0.4 : 0.6)],
+    // how much of the sheet the words may take: less where flowers stand in the corners
+    room =
+      flowers === 'corners'
+        ? W > H
+          ? [W * 0.6, H * (plain ? 0.3 : 0.36)]
+          : [W * (plain ? 0.68 : 0.8), H * (W / H > 0.9 ? 0.27 : 0.3)]
+        : [W * (plain ? 0.68 : 0.84), H * (plain ? 0.4 : 0.6)],
     lines = broken(text, room[0] / room[1], c),
     lead = plain ? 1.16 : 0.98,
     seen = lines.map(l => c.measureText(l)),
