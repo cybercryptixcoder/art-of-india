@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ARTS, GROUPS } from './arts.mjs';
+import { SPRAYS, markup } from './landing/sprays.mjs';
 
 export const SITE = JSON.parse(readFileSync(new URL('site.json', import.meta.url), 'utf8')); // its name, title and address
 const here = f => new URL(f, import.meta.url),
@@ -84,6 +85,87 @@ ${read('page.js')}
 })();
 `;
 
+// ---- the front page ----
+const word = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] || String(n),
+  up = text => text[0].toUpperCase() + text.slice(1);
+/** What drifts past the peacock: a print, how wide (in pixels), where across (%), when (0 to 1), how near, how it is turned. */
+const DRIFT = [
+  ['fish', 76, 21, 0.2, 0.8, -14],
+  ['gold', 58, 79, 0.1, 0.7, 24],
+  ['elephant', 104, 84, 0.24, 1.15, 5],
+  ['bud', 52, 12, 0.36, 0.7, -30],
+  ['coral', 92, 9, 0.47, 1.1, 8],
+  ['deer', 96, 88, 0.56, 1, -6],
+  ['paisley', 72, 78, 0.68, 0.75, 20],
+  ['parrot', 88, 24, 0.79, 1.15, 10],
+  ['carp', 74, 9, 0.9, 0.85, -74],
+  ['lotus', 100, 82, 0.78, 1, 9],
+];
+/** asset(name, ending, bytes) puts a file into the site and returns its address. */
+function frontPage({ asset, page, list, worker, files }) {
+  const front = JSON.parse(read('landing/front.json')),
+    kept = {},
+    pic = name => (kept[name] ||= asset(name, 'webp', readFileSync(here(`landing/pictures/${name}.webp`)))),
+    spray = (which, cls, eager) => markup(SPRAYS[which], { sizes: front.prints, src: n => pic('print-' + n), cls, eager }),
+    [W, H] = front.size,
+    homes = front.states.filter(s => s.arts.length),
+    first = { Rajasthan: 'rajasthani', 'Tamil Nadu': 'gopuram' }, // what a state with several wears at first
+    at = id => front.cloths[id],
+    arts = Object.fromEntries(
+      list.map(a => [
+        a.id,
+        { name: a.name, place: a.place, holds: a.holds, whole: pic('whole-' + a.id), cloth: pic('cloth-' + a.id), it: front.wholes[a.id] },
+      ]),
+    ),
+    map =
+      `<svg class="all" viewBox="0 0 ${W} ${H}" aria-hidden="true">${front.states.map(s => `<path d="${s.d}"/>`).join('')}</svg>` +
+      homes
+        .map(s => {
+          const id = first[s.name] || s.arts[0],
+            [x, y, w, h] = at(id),
+            pc = (v, of) => +((v / of) * 100).toFixed(3) + '%';
+          return `<div class="cloth" data-state="${s.name}" data-x="${((x + w / 2) / W).toFixed(3)}" data-y="${((y + h / 2) / H).toFixed(3)}" style="left:${pc(x, W)};top:${pc(y, H)};width:${pc(w, W)};height:${pc(h, H)}"><img class="on" alt="" data-art="${id}" src="${pic('cloth-' + id)}" loading="lazy"></div>`;
+        })
+        .join('') +
+      `<svg class="over" viewBox="0 0 ${W} ${H}">${homes.map(s => `<path d="${s.d}" data-state="${s.name}" tabindex="0" role="button" aria-label="${s.name}: ${s.arts.map(id => arts[id].name).join(', ')}"/>`).join('')}</svg>`,
+    wall = list
+      .map(a => {
+        const { w, h } = front.wholes[a.id];
+        return `<a href="view#${a.id}" data-art="${a.id}"><span class="pic"><span style="width:${((w / Math.max(w, h)) * 100).toFixed(1)}%"><img alt="" src="${arts[a.id].whole}" width="${w}" height="${h}" loading="lazy"></span></span><b>${a.name}</b><small>${a.place}</small></a>`;
+      })
+      .join('\n'),
+    peacock = front.wholes.madhubani,
+    type = `@font-face { font-family: Gotu; src: url(${asset('gotu', 'woff2', readFileSync(here('landing/type/gotu-latin.woff2')))}) format("woff2"); font-display: swap; }
+  @font-face { font-family: Gotu; src: url(${asset('gotu-hindi', 'woff2', readFileSync(here('landing/type/gotu-anant.woff2')))}) format("woff2"); font-display: swap; unicode-range: U+0900-097F; }`,
+    script = `(() => {
+const ARTS = ${JSON.stringify(arts)},
+  MAP = { text: ${JSON.stringify(`${up(COUNT)} art forms, from ${word(homes.length)} states.`)}, states: ${JSON.stringify(Object.fromEntries(homes.map(s => [s.name, s.arts])))} },
+  LOOKS = ${JSON.stringify(Object.fromEntries(list.map(a => [a.id, a.style || 'painted'])))},
+  HOST = {
+    worker: new URL(${JSON.stringify(worker)}, document.baseURI).href,
+    style: id => LOOKS[id],
+    shapes: async id => (await fetch(${JSON.stringify(files)}[id])).text(),
+  };
+${read('lens.js')}
+${read('front.js')}
+})();
+`;
+  return page('front.html', type)
+    .replace('<!--FIRST-->', () => spray('first', 'tl', true))
+    .replace('<!--SECOND-->', () => spray('second', 'br', true))
+    .replace('<!--DRIFT-->', () =>
+      DRIFT.map(
+        ([name, size, x, t, z, a]) =>
+          `<div class="drift" aria-hidden="true" data-x="${x}" data-at="${t}" data-z="${z}" data-a="${a}" style="left:${x}%;width:clamp(${Math.round(size * 0.55)}px,${(size / 13.6).toFixed(1)}vw,${Math.round(size * 1.25)}px)"><img alt="" src="${pic('print-' + name)}" width="${front.prints[name][0]}" height="${front.prints[name][1]}" loading="lazy"></div>`,
+      ).join(''),
+    )
+    .replace('<!--LENS-SHAPE-->', `${peacock.w}/${peacock.h}`)
+    .replace('<!--LENS-->', () => `<img alt="A peacock whose feathers are peacocks" src="${arts.madhubani.whole}" width="${peacock.w}" height="${peacock.h}"><canvas id="deep" aria-hidden="true"></canvas>`)
+    .replace('<!--MAP-->', () => map)
+    .replace('<!--WALL-->', () => wall)
+    .replace('<!--SCRIPTS-->', () => `<script src="${asset('front', 'js', script)}" defer></script>`);
+}
+
 export async function build(oneFile = false) {
   const out = here(oneFile ? 'one-file/' : 'dist/'),
     thumbs = JSON.parse(read('data/thumbs.json')),
@@ -109,13 +191,14 @@ export async function build(oneFile = false) {
     if (!oneFile) files[a.id] = asset(a.id, 'json', texts[a.id]);
   }
   const worker = engine + read('worker.js'),
-    page = (head, scripts) =>
-      read('page.html')
+    fill = (file, head) =>
+      read(file)
         .replaceAll('{{name}}', SITE.name)
         .replaceAll('{{title}}', SITE.title)
-        .replaceAll('{{count}}', COUNT[0].toUpperCase() + COUNT.slice(1))
-        .replace('<!--HEAD-->', () => head)
-        .replace('<!--SCRIPTS-->', () => scripts);
+        .replaceAll('{{count}}', up(COUNT))
+        .replaceAll('{{count-low}}', COUNT)
+        .replace('<!--HEAD-->', () => head),
+    page = (head, scripts) => fill('page.html', head).replace('<!--SCRIPTS-->', () => scripts);
   if (oneFile) {
     rmSync(new URL('assets/', out), { recursive: true });
     const host = `{
@@ -134,17 +217,19 @@ export async function build(oneFile = false) {
     );
   } else {
     cpSync(here('public/'), out, { recursive: true });
-    const host = `{
-      worker: new URL(${JSON.stringify(asset('worker', 'js', worker))}, document.baseURI).href,
+    const crew = asset('worker', 'js', worker),
+      host = `{
+      worker: new URL(${JSON.stringify(crew)}, document.baseURI).href,
       shapes: async id => {
         const answer = await fetch(${JSON.stringify(files)}[id]);
         if (!answer.ok) throw Error('HTTP ' + answer.status);
         return answer.text();
       },
     }`;
+    writeFileSync(new URL('view.html', out), page(head, `<script src="${asset('app', 'js', script(host, list))}" defer></script>`));
     writeFileSync(
       new URL('index.html', out),
-      page(head, `<script src="${asset('app', 'js', script(host, list))}" defer></script>`),
+      frontPage({ asset, list, worker: crew, files, page: (file, type) => fill(file, head).replace('/*FONTS*/', () => type) }),
     );
     writeFileSync(new URL('404.html', out), read('404.html').replaceAll('{{name}}', SITE.name));
   }

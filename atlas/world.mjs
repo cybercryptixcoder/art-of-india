@@ -11,7 +11,7 @@ import { then, undo, HERE } from './place.mjs';
 const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
 const DEEPEST = 0.34; // no edge in the stone is wider than this, in units of the drawing
 
-export function world({ shapes, looks, all, relief, pen, whole }) {
+export function world({ shapes, looks, all, relief, pen, whole, also = [], deep = 1 }) {
   const S = {};
   for (const id in shapes) {
     const { out, kids, lines } = shapes[id],
@@ -42,9 +42,13 @@ export function world({ shapes, looks, all, relief, pen, whole }) {
       leads: true,
     };
   }
+  // drawings made of an art form's shapes can be much larger than the art form itself: deep = how many times
+  const made = new Set(also.map(a => a.id));
+  for (const id of made) for (const k of S[id].kids) if (!made.has(k.id) && k.id.startsWith('my ')) made.add(k.id);
   for (const id in S)
     for (const k of S[id].kids)
-      k.e = relief && Math.min(relief * (k.id === whole.id ? 0.11 : 1) * S[k.id].thick, DEEPEST / k.T.s);
+      k.e =
+        relief && Math.min(relief * (k.id === whole.id ? 0.11 : 1) * S[k.id].thick, (DEEPEST * (made.has(id) ? deep : 1)) / k.T.s);
 
   // Does a shape lead on for ever? A stroke holds nothing, so it does not: nobody should be steered into it.
   for (let again = true; again; ) {
@@ -70,7 +74,7 @@ export function world({ shapes, looks, all, relief, pen, whole }) {
       seen[key] = { id, l, fill: hex(all[l].fill), mean: hex(all[l].fill) };
       list.push(seen[key]);
     };
-  for (const l of whole.looks) visit(whole.id, l);
+  for (const { id, looks } of [whole, ...also]) for (const l of looks) visit(id, l);
   for (let i = 0; i < list.length; i++) for (const k of S[list[i].id].kids) visit(k.id, k.look[list[i].l]);
   const shade = all.map(a => ({
       line: hex(a.line),
@@ -138,5 +142,5 @@ export function world({ shapes, looks, all, relief, pen, whole }) {
     big = Math.max(...use.map(e => e.s));
   // the largest one comes first: that is where the picture lies at the start
   const ways = use.filter(e => e.s > 0.4 * big).sort((a, b) => b.s - a.s);
-  return { S, all, relief, whole, exits: ways.map(e => e.way), looks: list };
+  return { S, all, relief, whole, also, exits: ways.map(e => e.way), looks: list };
 }

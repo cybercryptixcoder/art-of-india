@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>{{title}}</title>
+<!--HEAD-->
+<style>
+  /*FONTS*/
+  :root { color-scheme: light; --ink: #1d1a24; --soft: #6b6575; --hair: #cdc8d3; --stem: #2f5d45; --rose: #d95f82; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: #fff; color: var(--ink); font: 400 19px/1.6 Gotu, "Gill Sans", Optima, system-ui, sans-serif; overflow-x: clip; -webkit-tap-highlight-color: transparent; }
+  img, svg, canvas { display: block; }
+  h1, h2, h3 { margin: 0; font-weight: 400; line-height: 1.12; text-wrap: balance; }
+  h2 { font-size: clamp(36px, 4.6vw, 64px); letter-spacing: -.01em; }
+  p { margin: 0; text-wrap: pretty; }
+  a { color: inherit; text-decoration-color: var(--rose); text-decoration-thickness: 1.5px; text-underline-offset: .36em; }
+  a:hover { text-decoration-thickness: 3px; }
+  :focus-visible { outline: 2px solid var(--rose); outline-offset: 6px; border-radius: 2px; }
+  .soft { color: var(--soft); }
+  .skip { position: absolute; left: -999px; }
+  .skip:focus { left: 20px; top: 20px; z-index: 9; background: #fff; padding: 8px 14px; }
+
+  /* flowers: --p how far they have grown, 0 to 1. --s how far the page has moved. --t when a flower opens, --z how near it is */
+  .spray { position: absolute; width: min(46vw, 66svh, 640px); pointer-events: none; }
+  .spray svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; fill: none; stroke: var(--stem); stroke-linecap: round; transform: translate(calc(var(--mx, 0) * .3px), calc((var(--s, 0) + var(--my, 0)) * .3px)); }
+  .spray path { stroke-dasharray: 1 2; stroke-dashoffset: calc(1 - clamp(0, (var(--p, 1) - var(--t)) / var(--f), 1)); }
+  .spray img { position: absolute; height: auto; --g: clamp(0, (var(--p, 1) - var(--t)) * 5, 1);
+    transform: translate(-50%, -50%) translate(calc(var(--mx, 0) * var(--z) * 1px), calc((var(--s, 0) * (.24 + var(--z) * .2) + var(--my, 0) * var(--z)) * 1px)) rotate(calc(var(--a) - (1 - var(--g)) * 50deg)) translateY(var(--o, 0%)) scale(var(--g)) translateY(calc(-1 * var(--o, 0%))); }
+  .tl { left: 0; top: 0; }
+  .br { right: 0; bottom: 0; }
+
+  .hero { position: relative; height: 100svh; min-height: 560px; overflow: clip; }
+  .hero nav { position: absolute; z-index: 2; right: clamp(20px, 3vw, 44px); top: clamp(16px, 3vh, 32px); display: flex; gap: clamp(18px, 2.2vw, 34px); font-size: 17px; }
+  .hero nav a { text-decoration: none; padding: 8px 0; }
+  .hero nav a:hover { text-decoration: underline; text-decoration-color: var(--rose); }
+  .hero header { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center; padding: 0 24px; }
+  h1 { font-size: clamp(76px, 11.4vw, 168px); line-height: 1; letter-spacing: -.015em; }
+  .hindi { font-size: clamp(25px, 2.5vw, 36px); line-height: 1.4; color: var(--rose); margin-top: 8px; }
+  .hero .say { max-width: 27em; margin-top: 20px; text-wrap: balance; }
+  .hero .go { margin-top: 28px; }
+
+  /* into the peacock */
+  .inside { position: relative; height: 480vh; }
+  .stage { position: sticky; top: 0; height: 100svh; overflow: clip; }
+  .lens { position: absolute; left: 50%; top: 50%; width: min(68svh, 37vw, 620px); transform: translate(-50%, -50%); }
+  .lens img, .lens canvas { width: 100%; height: auto; }
+  .lens canvas { position: absolute; inset: 0; height: 100%; }
+  .line { position: absolute; z-index: 1; top: 50%; width: min(22.5vw, 340px); will-change: transform; }
+  .line.l { left: clamp(24px, 5vw, 90px); }
+  .line.r { right: clamp(24px, 5vw, 90px); }
+  .line h2 { font-size: clamp(30px, 3.3vw, 50px); }
+  .line p { margin-top: 14px; }
+  .drift { position: absolute; will-change: transform; pointer-events: none; }
+  .drift img { width: 100%; height: auto; }
+
+  /* the map */
+  .map { position: relative; max-width: 1280px; margin: auto; padding: 16vh clamp(20px, 4vw, 56px) 12vh; display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); gap: clamp(20px, 4vw, 64px); align-items: center; }
+  .land { position: relative; width: 100%; max-width: min(100%, 92svh * .875); margin: auto; }
+  .land svg { width: 100%; height: auto; overflow: visible; }
+  .land .all path { fill: #fff; stroke: var(--hair); stroke-width: 2.4; stroke-linejoin: round; }
+  .cloth { position: absolute; pointer-events: none; transition: filter .25s; }
+  .cloth img { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity .35s, transform .3s cubic-bezier(.2, .8, .3, 1.2); opacity: 0; }
+  .cloth img.on { opacity: 1; }
+  .cloth.up { z-index: 2; filter: drop-shadow(0 10px 9px rgb(29 26 36 / .24)); }
+  .cloth.up img { transform: translateY(-2.5%) scale(1.045); }
+  .land .over { position: absolute; inset: 0; z-index: 3; height: 100%; }
+  .over path { fill: transparent; cursor: pointer; outline: none; }
+  .over path:focus-visible { stroke: var(--rose); stroke-width: 7; }
+  .told { min-height: 24em; }
+  .told h2 + p { margin-top: 18px; }
+  .told ul { list-style: none; margin: 22px 0 0; padding: 0; }
+  .told li a { display: grid; grid-template-columns: 74px 1fr; gap: 18px; align-items: center; padding: 9px 0; text-decoration: none; }
+  .told li img { width: 74px; height: 74px; object-fit: contain; transition: transform .2s; }
+  .told li a:hover img { transform: scale(1.08); }
+  .told li b { display: block; font-weight: 400; font-size: 23px; line-height: 1.25; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: .28em; text-decoration-thickness: 1.5px; }
+  .told li a:hover b, .told li a:focus-visible b { text-decoration-color: var(--rose); }
+  .told li span { font-size: 16px; line-height: 1.4; display: block; color: var(--soft); }
+  .told .few a { grid-template-columns: 54px 1fr; padding: 6px 0; }
+  .told .few img { width: 54px; height: 54px; }
+  .told .few span { display: none; }
+
+  /* all of them */
+  .every { position: relative; max-width: 1280px; margin: auto; padding: 12vh clamp(20px, 4vw, 56px) 10vh; }
+  .every h2, .own h2 { text-align: center; }
+  .every > p, .own > p { text-align: center; margin: 16px auto 0; max-width: 32em; text-wrap: balance; }
+  .wall { --n: 5; --gap: clamp(22px, 3.4vw, 54px); display: flex; flex-wrap: wrap; justify-content: center; gap: clamp(40px, 6vh, 74px) var(--gap); margin-top: 11vh; }
+  .wall a { flex: 0 0 calc((100% - var(--gap) * (var(--n) - 1)) / var(--n) - .1px); text-decoration: none; text-align: center; will-change: transform; }
+  .wall .pic { position: relative; display: grid; place-items: end center; aspect-ratio: 1; }
+  .wall .pic > span { position: relative; display: block; transition: transform .35s cubic-bezier(.2, .8, .3, 1.15); }
+  .wall a:hover .pic > span { transform: scale(1.05); }
+  .wall img { width: 100%; height: auto; }
+  .wall canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .wall b { display: inline-block; font-weight: 400; font-size: 22px; line-height: 1.25; margin-top: 18px; text-decoration: underline transparent 1.5px; text-underline-offset: .28em; }
+  .wall a:hover b, .wall a:focus-visible b { text-decoration-color: var(--rose); }
+  .wall small { display: block; font-size: 15.5px; line-height: 1.4; color: var(--soft); }
+
+  footer { position: relative; max-width: 1280px; margin: auto; padding: 14vh clamp(20px, 4vw, 56px) 60px; font-size: 16px; line-height: 1.6; color: var(--soft); text-align: center; }
+  footer p { max-width: 44em; margin: 0 auto 10px; text-wrap: balance; }
+
+  @media (max-width: 860px) {
+    body { font-size: 18px; }
+    .spray { width: min(74vw, 44svh); }
+    .hero nav { left: 0; right: 0; top: auto; bottom: max(18px, env(safe-area-inset-bottom)); justify-content: center; }
+    .hero .br { bottom: 54px; }
+    .hero header { padding-bottom: 4svh; }
+    .hero .say { max-width: 17em; }
+    .lens { width: min(76vw, 50svh); top: 36%; }
+    .line, .line.l, .line.r { left: 28px; right: 28px; width: auto; top: 76%; text-align: center; }
+    .drift { display: none; }
+    .map { grid-template-columns: 1fr; padding-top: 10vh; }
+    .told { min-height: 21em; text-align: center; }
+    .told ul { text-align: left; max-width: 330px; margin-inline: auto; }
+    .wall { --n: 2; --gap: 26px; row-gap: 40px; margin-top: 7vh; }
+    .wall b { font-size: 19px; margin-top: 13px; }
+    .wall small { font-size: 14px; }
+  }
+  @media (min-width: 620px) and (max-width: 1060px) { .wall { --n: 4; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .cloth, .cloth img, .wall .pic > span { transition: none; } .inside { height: auto; } .stage { position: relative; } .drift { display: none; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#all">To all art forms</a>
+<section class="hero">
+  <nav aria-label="On this page"><a href="#map">Map</a><a href="#all">Art forms</a><a href="make">Make your own</a></nav>
+  <!--FIRST-->
+  <!--SECOND-->
+  <header>
+    <h1>{{name}}</h1>
+    <p class="hindi" lang="hi">अनंत</p>
+    <p class="say">{{count}} Indian art forms, each drawn so that it holds itself. Look into a feather and there is the whole peacock.</p>
+    <p class="go"><a href="#all">Choose one</a></p>
+  </header>
+</section>
+
+<section class="inside" aria-label="How it works">
+  <div class="stage">
+    <!--DRIFT-->
+    <div class="lens" id="lens" style="aspect-ratio:<!--LENS-SHAPE-->"><!--LENS--></div>
+    <div class="line l" data-at="0.1"><h2>A peacock, in the manner of Mithila.</h2></div>
+    <div class="line r" data-at="0.38"><h2>Every feather holds the whole peacock.</h2></div>
+    <div class="line l" data-at="0.64"><h2>And each of its feathers holds it again.</h2></div>
+    <div class="line r" data-at="0.93" data-stays><h2>There is no last one.</h2><p><a href="view#madhubani">Go further in</a></p></div>
+  </div>
+</section>
+
+<section class="map" id="map" aria-label="Map of India">
+  <div class="land"><!--MAP--></div>
+  <div class="told" id="told" aria-live="polite"></div>
+</section>
+
+<section class="every" id="all">
+  <h2>All {{count-low}}</h2>
+  <p class="soft">Paintings, cloth, floors, clay and carved stone.</p>
+  <div class="wall"><!--WALL--></div>
+</section>
+
+<!--OWN-->
+
+<footer>
+  <p>Drawn by a program in the style of these traditions, not by their artists. Built by Shreyas Naik.</p>
+  <p>State outlines: <a href="https://github.com/datameet/maps" rel="noopener">DataMeet</a>, CC BY 4.0, simplified and filled. The borders are as in that source and take no side. Type: Gotu by Ek Type.</p>
+</footer>
+<!--SCRIPTS-->
+</body>
+</html>

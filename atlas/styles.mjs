@@ -67,7 +67,8 @@ export function dress(data, style = 'painted', start = 0) {
   for (const k of kinds)
     for (const h of k.holds) if (h[0] === data.first) seen[data.looks[h[6]][0]] = (seen[data.looks[h[6]][0]] || 0) + 1;
   const ground = data.ground ?? (seen[0] ? 0 : +Object.keys(seen).sort((a, b) => seen[b] - seen[a])[0]);
-  const shapes = {};
+  const shapes = {},
+    own = new Set(data.also);
   for (const k of kinds) {
     const pairs = f => Array.from({ length: f.length / 2 }, (_, i) => [f[2 * i], f[2 * i + 1]]);
     shapes[k.id] = {
@@ -83,7 +84,10 @@ export function dress(data, style = 'painted', start = 0) {
     all,
     relief: style === 'carved' ? 0.165 : 0,
     // where there is nothing but lines, every shape needs one that can be seen (in Warli they have none)
-    pen: (id, thick) => (style === 'drawn' ? Math.max(shapes[id].pen, (id === whole ? 0.014 : 0.066) * thick) : shapes[id].pen),
+    pen: (id, thick) => (style === 'drawn' && !own.has(id) ? Math.max(shapes[id].pen, (id === whole ? 0.014 : 0.066) * thick) : shapes[id].pen),
     whole: { id: whole, looks: Array.from({ length: sets }, (_, i) => number((i + start) % sets, ground, 0)) },
+    // drawings made of this art form's shapes, which are not found in it: see compose.mjs
+    deep: data.deep,
+    also: (data.also || []).map(id => ({ id, looks: Array.from({ length: sets }, (_, i) => number((i + start) % sets, ground, 0)) })),
   };
 }

@@ -13,6 +13,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
+  '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
 /** Reads _headers: a path, then its headers, each indented. A star stands for anything. */
@@ -48,7 +49,8 @@ export function serve(folder, port = 0) {
   const all = rules(readFileSync(join(folder, '_headers'), 'utf8'));
   const server = createServer((ask, answer) => {
     const path = decodeURIComponent(new URL(ask.url, 'http://x').pathname),
-      wanted = join(folder, normalize(path), path.endsWith('/') ? 'index.html' : ''),
+      asked = join(folder, normalize(path), path.endsWith('/') ? 'index.html' : ''),
+      wanted = !extname(asked) && existsSync(asked + '.html') ? asked + '.html' : asked, // /view is view.html, as on Cloudflare Pages
       found = path !== '/_headers' && wanted.startsWith(folder) && existsSync(wanted) && statSync(wanted).isFile(),
       file = found ? wanted : join(folder, '404.html');
     answer.setHeader('Content-Type', TYPES[extname(file)] || 'application/octet-stream');
